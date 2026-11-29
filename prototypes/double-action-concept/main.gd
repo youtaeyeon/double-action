@@ -39,15 +39,19 @@ const GUN_Y := -11.0                   # sprite px above the feet where the gun 
 const SHOOT_ANIM_TIME := 0.25          # s the gun shows its shoot_* frames after a shot
 const DIRS8 = ["e", "se", "s", "sw", "w", "nw", "n", "ne"]
 const GUN_BEHIND_DIRS = ["n", "ne", "nw"]
-const SNIPER_SHEET := "characters/enemy/enemy-raider-chibi-b.json"
-const BOMBER_SHEET := "characters/enemy/enemy-raider-chibi-b.json"
-const CHARGER_SHEET := "characters/enemy/enemy-raider-chibi-b.json"
+const SNIPER_SHEET := "characters/enemy/enemy-sniper-chibi.json"
+const BOMBER_SHEET := "characters/enemy/enemy-bomber-chibi.json"
+const CHARGER_SHEET := "characters/enemy/enemy-charger-chibi.json"
 const SNIPER_START := 45.0
 const HEAVY_START := 90.0
 const SPECIAL_CHANCE := 0.05 # per unlocked kind per spawn
 const WARN_TIME := {"sniper": 0.8, "bomber": 1.0, "charger": 0.5}
 const ATTACK_RANGE := {"sniper": 300.0, "bomber": 76.0, "charger": 190.0}
-const TINT := {"sniper": Color(0.7, 1.4, 1.8), "bomber": Color(1.8, 1.0, 0.65), "charger": Color(1.5, 1.5, 0.65)}
+const WARN_TAG := {"sniper": "aim", "bomber": "throw", "charger": "windup"}
+const WARN_FX := {"sniper": "sniper-telegraph", "bomber": "bomb-telegraph", "charger": "charge-telegraph"}
+const BOMB_RING_ART_RADIUS := 27.0
+const EXPLOSION_ART_RADIUS := 29.0
+const BULLET_ART_RADIUS := 5.0
 const SPECIAL_COOLDOWN := 2.4
 const SHOT_SPEED := 320.0
 const SHOT_LIFE := 2.0
@@ -66,6 +70,11 @@ const PULSE_PERIOD := 0.85
 const EDGE_WIDTH := 12.0
 const REGEN_INTERVAL := 18.0
 const SHEETS = {
+	"sniper-telegraph": "vfx/enemy/sniper-telegraph.json",
+	"bomb-telegraph": "vfx/enemy/bomb-telegraph.json",
+	"charge-telegraph": "vfx/enemy/charge-telegraph.json",
+	"enemy-bullet": "vfx/enemy/enemy-bullet.json",
+	"enemy-explosion": "vfx/enemy/enemy-explosion.json",
 	"player-body": "characters/player/player-body-chibi-b.json",
 	"player-gun": "characters/player/player-gun-chibi-b.json",
 	"sniper": SNIPER_SHEET,
@@ -858,9 +867,10 @@ func _special_motion(e: Dictionary, walk: Vector2, delta: float) -> Vector2:
 				e["timer"] = SPECIAL_COOLDOWN
 				match kind:
 					"sniper":
+						e["fired_at"] = anim_t
 						hostile_shots.append({"pos": pos, "vel": e["axis"] * SHOT_SPEED, "life": SHOT_LIFE})
 					"bomber":
-						fx.append({"sheet": "dynamite-explosion", "pos": pos, "rot": 0.0, "age": 0.0})
+						fx.append({"sheet": "enemy-explosion", "pos": pos, "rot": 0.0, "age": 0.0})
 						if pos.distance_to(p_pos) <= BLAST_RADIUS + PLAYER_R:
 							_hurt()
 					"charger":
@@ -1148,40 +1158,44 @@ func _draw() -> void:
 		draw_colored_polygon(gem, C_GEM)
 		gem.append(gem[0])
 		draw_polyline(gem, C_GEM_LINE, 1.5)
-	var raider: Dictionary = sheets.get("enemy-raider", {})
 	for f in fx:
 		if f.has("tag"):  # enemy death frames lie under the living
 			var fallen: Dictionary = sheets[f["sheet"]]
 			_blit(self, fallen, _tag_frame(fallen, f["tag"], f["age"], false), f["pos"], f["rot"])
 	for e in enemies:
-		var tag := "walk_" + str(e.get("dir", "s"))
-		if e["flash"] > 0.0:
-			tag = "hurt"
-		elif e.get("touch", false):
-			tag = "attack"
 		var kind: String = e["kind"]
 		var sheet: Dictionary = sheets[kind]
+		var tag := "walk_" + str(e.get("dir", "s"))
+		var age := anim_t + int(e["id"]) * 0.137
+		var loop := true
 		if e["phase"] == "warn":
-			var pos: Vector2 = e["pos"]
-			if kind == "bomber":
-				draw_circle(pos, BLAST_RADIUS, Color(C_ENEMY_SHOT_RIM, 0.22))
-				draw_arc(pos, BLAST_RADIUS, 0, TAU, 48, C_ENEMY_SHOT_CORE, 3.0)
-			else:
-				var reach := SHOT_SPEED * SHOT_LIFE if kind == "sniper" else RUSH_SPEED * RUSH_TIME
-				var tip: Vector2 = pos + e["axis"] * reach
-				draw_line(pos, tip, C_ENEMY_SHOT_CORE, 5.0)
-				draw_line(pos, tip, C_ENEMY_SHOT_RIM if kind == "sniper" else C_GOLD, 2.0)
-		var tint: Color = FAST_MODULATE if e["fast"] else TINT.get(kind, Color.WHITE)
-		_blit(self, sheet, _tag_frame(sheet, tag, anim_t + int(e["id"]) * 0.137), _feet(e["pos"]), 0.0, tint)
+			age = float(WARN_TIME[kind]) - float(e["timer"])
+			tag = WARN_TAG[kind]
+			loop = kind != "bomber"
+			_draw_enemy_warning(e, age)
+		elif e["phase"] == "rush":
+			tag = "charge"
+			age = RUSH_TIME - float(e["timer"])
+		elif e.has("fired_at") and anim_t - float(e["fired_at"]) < _fx_len({"sheet": kind, "tag": "shoot"}):
+			tag = "shoot"
+			age = anim_t - float(e["fired_at"])
+			loop = false
+		elif e["flash"] > 0.0:
+			tag = "hurt"
+		elif e.get("touch", false) and sheet["tags"].has("attack"):
+			tag = "attack"
+		_blit(self, sheet, _tag_frame(sheet, tag, age, loop), _feet(e["pos"]), 0.0, FAST_MODULATE if e["fast"] else Color.WHITE)
 	for f in fx:
 		var sh: Dictionary = sheets.get(f["sheet"], {})
 		if f.has("tag") or sh.is_empty():
 			continue
 		var fr := mini(sh["frames"].size() - 1, int(f["age"] * float(sh["fps"])))
-		_blit(self, sh, fr, f["pos"], f["rot"])
+		var scale := Vector2.ONE * (BLAST_RADIUS / EXPLOSION_ART_RADIUS if f["sheet"] == "enemy-explosion" else float(PIXEL_SCALE))
+		_blit(self, sh, fr, f["pos"], f["rot"], Color.WHITE, scale)
 	for shot in hostile_shots:
-		draw_circle(shot["pos"], SHOT_RADIUS, C_ENEMY_SHOT_RIM)
-		draw_circle(shot["pos"], SHOT_RADIUS - 2, C_ENEMY_SHOT_CORE)
+		var sh: Dictionary = sheets["enemy-bullet"]
+		var fr := _tag_frame(sh, "enemy-bullet", SHOT_LIFE - float(shot["life"]), sh["loop"])
+		_blit(self, sh, fr, shot["pos"], shot["vel"].angle(), Color.WHITE, Vector2.ONE * SHOT_RADIUS / BULLET_ART_RADIUS)
 	var flight: float = DYNAMITE["flight"]
 	var trail: Dictionary = sheets.get("dynamite-trail", {})
 	for d in dynamites:
@@ -1196,6 +1210,26 @@ func _draw() -> void:
 		var fr2: float = b["focus"]
 		draw_line(bp - bv.normalized() * (8.0 + fr2 * 8.0), bp, C_BULLET.lerp(C_FOCUS, fr2), 3.0 + fr2 * 3.0)
 	_draw_player()
+
+
+func _draw_enemy_warning(e: Dictionary, age: float) -> void:
+	var kind: String = e["kind"]
+	var key: String = WARN_FX[kind]
+	var sh: Dictionary = sheets[key]
+	var frame := _tag_frame(sh, key, age, sh["loop"])
+	var pos: Vector2 = e["pos"]
+	var axis: Vector2 = e["axis"]
+	match kind:
+		"sniper":
+			var region: Rect2 = sh["frames"][frame]
+			var scale := Vector2(SHOT_SPEED * SHOT_LIFE / region.size.x, PIXEL_SCALE)
+			_blit(self, sh, frame, pos, axis.angle(), Color.WHITE, scale)
+		"bomber":
+			_blit(self, sh, frame, pos, 0.0, Color.WHITE, Vector2.ONE * BLAST_RADIUS / BOMB_RING_ART_RADIUS)
+		"charger":
+			# The upright warning marks both the charging enemy and its locked destination.
+			_blit(self, sh, frame, pos - Vector2.DOWN * FEET_OFFSET * PIXEL_SCALE)
+			_blit(self, sh, frame, pos + axis * RUSH_SPEED * RUSH_TIME)
 
 
 func _dyn_pos(d: Dictionary, k: float) -> Vector2:
@@ -1300,12 +1334,12 @@ func _fx_len(f: Dictionary) -> float:
 
 
 ## Draws one frame with its pivot at `pos`, rotated by `rot`, at PIXEL_SCALE.
-func _blit(ci: CanvasItem, sh: Dictionary, frame: int, pos: Vector2, rot := 0.0, col := Color.WHITE) -> void:
+func _blit(ci: CanvasItem, sh: Dictionary, frame: int, pos: Vector2, rot := 0.0, col := Color.WHITE, scale := Vector2.ONE * PIXEL_SCALE) -> void:
 	if sh.is_empty():
 		return
 	var region: Rect2 = sh["frames"][clampi(frame, 0, sh["frames"].size() - 1)]
 	var pivot: Vector2 = sh["pivot"]
-	ci.draw_set_transform(pos, rot, Vector2(PIXEL_SCALE, PIXEL_SCALE))
+	ci.draw_set_transform(pos, rot, scale)
 	ci.draw_texture_rect_region(sh["tex"], Rect2(-pivot, region.size), region, col)
 	ci.draw_set_transform(Vector2.ZERO)
 
@@ -1689,13 +1723,24 @@ func _autotest_tick() -> void:
 		if not shots_taken.has("07c-knife-slash") and _fx_age("knife-slash") >= 0.06:
 			_snap("07c-knife-slash")
 	if not picking and not dead:
+		var visible_area := Rect2(Vector2(100, 100), VIEW - Vector2(200, 200))
+		if not shots_taken.has("enemy-bullet"):
+			for shot in hostile_shots:
+				if SHOT_LIFE - float(shot["life"]) > 0.15 and visible_area.has_point(_to_screen(shot["pos"])):
+					_snap("enemy-bullet")
+					break
+		if not shots_taken.has("enemy-explosion"):
+			for effect in fx:
+				if effect["sheet"] == "enemy-explosion" and effect["age"] >= 0.12 and visible_area.has_point(_to_screen(effect["pos"])):
+					_snap("enemy-explosion")
+					break
 		if hurt_flash > 0.0 and not shots_taken.has("hearts-hit"):
 			_snap("hearts-hit")
 		if p_hp == 1 and not shots_taken.has("last-heart"):
 			_snap("last-heart")
 		for e in enemies:
 			var kind: String = e["kind"]
-			if e["phase"] == "warn" and not shots_taken.has(kind) and Rect2(Vector2(130, 100), VIEW - Vector2(260, 200)).has_point(_to_screen(e["pos"])):
+			if e["phase"] == "warn" and float(WARN_TIME[kind]) - float(e["timer"]) >= 0.20 and not shots_taken.has(kind) and Rect2(Vector2(130, 100), VIEW - Vector2(260, 200)).has_point(_to_screen(e["pos"])):
 				_snap(kind)
 	if run_time >= 66.0 and not picking and not dead and not shots_taken.has("10-fast-enemies"):
 		for e in enemies:
