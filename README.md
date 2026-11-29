@@ -25,9 +25,10 @@
 
 | 에이전트 | 역할 | 안내 파일 |
 |---|---|---|
-| Claude Code | 게임 제작 | [`CLAUDE.md`](CLAUDE.md) |
+| Claude Code (개발) | 게임 제작 | [`CLAUDE.md`](CLAUDE.md) |
+| Claude Code (테스터) | 실행 테스트, 버그 리포트 | [`docs/agents/claude-tester.md`](docs/agents/claude-tester.md) |
 | Gemini CLI | 픽셀 이펙트 (pixelfx) | [`GEMINI.md`](GEMINI.md) |
-| Codex (GPT) | 기능 테스트 | [`AGENTS.md`](AGENTS.md) |
+| Codex (GPT) | Godot 코드 리뷰·검수 | [`AGENTS.md`](AGENTS.md) |
 
 ## 도구
 

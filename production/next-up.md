@@ -20,9 +20,13 @@ Updated: 2026-11-29
 
 | 에이전트 | 역할 | 안내 파일 |
 |---|---|---|
-| Claude Code | 게임 제작: 설계, 구현, 통합 | `CLAUDE.md` |
+| Claude Code (개발) | 게임 제작: 설계, 구현, 통합, 리뷰·테스트 결과 반영 | `CLAUDE.md` |
+| Claude Code (테스터) | 실행 테스트, 스크린샷 증거, 버그 리포트 | `CLAUDE.md` + `docs/agents/claude-tester.md` |
 | Gemini CLI | 픽셀 이펙트(VFX) 제작: pixelfx | `GEMINI.md` |
-| Codex (GPT) | 기능 테스트, 버그 리포트 | `AGENTS.md` |
+| Codex (GPT) | Godot 코드 리뷰·검수 (코드는 고치지 않음) | `AGENTS.md` |
+
+흐름: 개발(Claude) 구현·커밋 → 코드 리뷰(Codex)와 테스트(Claude 테스터)를 병렬로 → 개발(Claude)이 반영.
+(2026-11-29 결정: Codex는 Godot 실행 연결 없이 리뷰를 맡고, 실행 테스트는 Claude가 맡는다.)
 
 ## 다음 작업 1 (Claude) — 1차 플레이테스트 피드백 반영
 
@@ -57,9 +61,17 @@ Updated: 2026-11-29
 
 **상태:** 대기
 
-## 다음 작업 3 (Codex) — 작업 1 이후 기능 테스트
+## 다음 작업 3 (Codex) — 코드 리뷰
 
-작업 1이 끝나면 `AGENTS.md`의 절차로 프로토타입을 실행해 확인하고 리포트를 쓴다.
+작업 1이 커밋되면 그 커밋 범위의 `.gd`/`.tscn`을 `AGENTS.md` 기준으로 리뷰하고
+`production/reviews/`에 리포트를 쓴다. 프로토타입 코드이므로 완화 기준(정확성·의도 일치·성능)을 적용한다.
+
+**상태:** 작업 1 대기
+
+## 다음 작업 4 (Claude 테스터) — 기능 테스트
+
+작업 1이 커밋되면 `docs/agents/claude-tester.md` 절차로 프로토타입을 실행해 피드백 1–4가 동작하는지 확인하고
+`production/qa/`에 리포트를 쓴다. 작업 3과 동시에 진행할 수 있다.
 
 **상태:** 작업 1 대기
 

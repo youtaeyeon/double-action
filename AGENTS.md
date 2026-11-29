@@ -1,58 +1,70 @@
-# AGENTS.md — 기능 테스트 담당 (Codex / GPT)
+# AGENTS.md — 코드 리뷰·검수 담당 (Codex / GPT)
 
 이 저장소는 Godot 4.7 게임 **더블 액션 (Double Action)**이다. 여러 에이전트가 역할을 나눠 일한다
-(Paseo). 너의 역할은 **기능 테스트와 버그 리포트**다. 사용자에게는 한국어로 답한다.
+(Paseo). 너의 역할은 **작성된 Godot 코드의 리뷰와 검수**다. 사용자에게는 한국어로 답한다.
+
+| 에이전트 | 역할 |
+|---|---|
+| Claude Code (개발) | 게임 설계·구현·통합 |
+| Claude Code (테스터) | 실행 테스트, 스크린샷 증거, 버그 리포트 (`docs/agents/claude-tester.md`) |
+| Gemini CLI | 픽셀 이펙트 (`GEMINI.md`) |
+| **Codex (너)** | **코드 리뷰·검수** |
 
 ## 시작 전에 읽을 것
 
-1. `production/next-up.md` — 지금 무엇이 구현됐고 무엇을 확인해야 하는지. "다음 작업 3"이 네 몫이다.
-2. 테스트 대상 기능의 설명: `production/next-up.md`의 해당 항목, `prototypes/double-action-concept/README.md`.
-3. 판정 기준이 되는 설계: `design/game-brief.md`, 시각 확인은 `design/art/art-bible.md`.
+1. `production/next-up.md` — 무엇이 막 구현됐는지, 리뷰 대상이 무엇인지. "코드 리뷰" 항목이 네 몫이다.
+2. 리뷰 대상 기능의 의도: `production/next-up.md`의 해당 항목, 관련 `design/` 문서.
+3. 판정 기준 (아래 "기준" 참고).
 
-## 엔진
+## 리뷰 대상 정하기
 
-- Godot **4.7.2** (콘솔 빌드 사용: 출력이 터미널에 나온다). 경로는 `project.yaml`의 `engine.path`.
-  PATH에 없다. 이 경로는 사용자 PC 기준이므로, 실행이 안 되면 추측하지 말고 사용자에게 경로를 묻는다.
-- 같은 폴더의 4.6.1 에디터는 쓰지 않는다.
+- 기본: 마지막 리뷰 이후의 커밋. `git log`, `git diff <base>..HEAD -- '*.gd' '*.tscn' '*.tres' project.godot`
+- 사용자가 커밋·파일·기능을 지정하면 그것만 본다.
+- 리뷰한 커밋 해시를 리포트에 반드시 적는다.
 
-## 프로토타입 실행과 확인
+## 기준
 
-작업 폴더는 `prototypes/double-action-concept/` (자체 `project.godot`이 있는 별도 프로젝트).
+1. **엔진 버전이 맞는가 (가장 중요).** 이 프로젝트는 Godot **4.7**이다. 네 학습 데이터보다 새 버전일 수 있다.
+   - API를 판정하기 전에 `docs/engine-reference/godot/`를 확인한다: `VERSION.md`, `deprecated-apis.md`,
+     `breaking-changes.md`, `modules/*.md`.
+   - 예: 4.7부터 마우스·키보드 이벤트는 `device == 0`이 아니다 (`InputEvent.DEVICE_ID_MOUSE` 등, 또는 타입으로 구분).
+   - 레퍼런스에 없는 API는 "틀렸다"고 단정하지 말고 `NOT VERIFIED — 레퍼런스에 없음`으로 적는다.
+2. **정확성:** 로직 버그, 경계값(0 나누기, 빈 배열, 음수), 상태 꼬임(일시정지·레벨업·사망 중 입력), 시간·프레임
+   의존(delta 미사용), 인덱스가 바뀐 뒤의 참조, 의도와 다른 수치.
+3. **설계 의도와 일치:** `production/next-up.md`와 `design/` 문서가 말한 동작대로 구현됐는가.
+   특히 2인 역할 분담(P1=이동, P2=조준·사격)의 입력이 섞이지 않는가.
+4. **성능:** 적 수백 마리 기준. 매 프레임 O(n²) 루프, 매 프레임 노드 경로 조회, 불필요한 할당.
+5. **코딩 표준:** `.claude/docs/coding-standards.md`, 이름 규칙은 `.claude/docs/technical-preferences.md`
+   (클래스 PascalCase, 변수·함수 snake_case, 시그널 과거형, 상수 UPPER_SNAKE_CASE), 정적 타입.
+   - **단, `prototypes/` 아래 코드는 완화 기준**이다 (`.claude/rules/prototype-code.md`): 하드코딩, 주석 부족,
+     전역 상태는 지적하지 않는다. 프로토타입은 정확성·의도 일치·성능만 본다.
+   - `src/` 아래 본 게임 코드는 표준 전체를 적용한다 (데이터 주도 수치, 공개 API 문서 주석, 테스트 가능성).
+6. **장면 파일:** `.claude/rules/scene-files.md` (uid 위조 금지, format 변경 금지 등).
+7. **네트워크(온라인 작업이 시작되면):** 권한 분담 규칙 — 몸=이동 담당, 총=조준 담당, 적·명중·레벨업·난수=호스트.
+   게스트가 상태를 직접 바꾸면 결함이다 (`design/gdd/game-concept.md` "2인 온라인 구조").
 
-```
-# 1) 임포트 + 스크립트 로드 확인 (오류는 출력의 "SCRIPT ERROR"/"ERROR"로 판단; exit 0이어도 오류일 수 있다)
-"<engine.path>" --headless --path prototypes/double-action-concept --import
-"<engine.path>" --headless --path prototypes/double-action-concept --quit-after 120
+## 실행해도 되는 것
 
-# 2) 봇 자동 플레이 + 스크린샷 (창 모드. --headless 금지: 렌더링을 건너뛴다)
-"<engine.path>" --path prototypes/double-action-concept --windowed --resolution 1280x720 -- --autotest --shot-dir=<절대경로>
-"<engine.path>" --path prototypes/double-action-concept --windowed --resolution 1280x720 -- --autotest --two --shot-dir=<절대경로>
-```
-
-- `--autotest`: 봇이 적을 피하고 경험치를 줍고 가장 가까운 적을 쏜다. 8초·첫 레벨업·30초·34초(강제 사망)에
-  `01-early`, `02-levelup`, `03-mid`, `04-dead` 스크린샷을 남기고 종료한다. 표준 출력에 `RUN mode=.. time=..
-  level=.. kills=..` 한 줄이 찍힌다.
-- 봇은 **재미를 판정하지 못한다.** 빌드가 도는지, 화면이 맞는지, 수치가 의도대로인지만 본다.
-- 새 기능(정조준, 재장전, 대시 등)을 봇이 쓰지 못하면 그 사실을 리포트에 적는다. 확인하지 못한 것을
-  통과로 적지 않는다. 판정값: PASS / FAIL / NOT ASSESSED(이유).
-- 스크린샷은 `production/qa/evidence/<topic>/`에 남기고, 반드시 이미지를 열어 직접 본다.
+읽기 전용 확인만 한다. Godot 경로는 `project.yaml`의 `engine.path` (사용자 PC 기준; 없으면 묻는다).
+- 스크립트 로드 확인: `"<engine.path>" --headless --path <프로젝트> --import` 후
+  `"<engine.path>" --headless --path <프로젝트> --quit-after 120` — 출력의 `SCRIPT ERROR`/`ERROR`로 판단.
+- 실제 플레이 테스트와 스크린샷은 하지 않는다. 그건 Claude 테스터 몫이다.
 
 ## 리포트
 
-`production/qa/test-report-YYYY-MM-DD-<topic>.md`에 쓴다:
-- 테스트한 커밋 해시, 엔진 버전, 실행한 명령
-- 항목별: 기대 동작 / 실제 동작 / 판정(PASS·FAIL·NOT ASSESSED) / 근거(로그 줄, 스크린샷 경로)
-- 버그: 재현 절차, 심각도(S1 크래시·진행불가 / S2 기능 오동작 / S3 표시·밸런스 / S4 사소), 관련 파일·줄
-- 맨 위에 `Run result:` 한 줄 요약
+`production/reviews/code-review-YYYY-MM-DD-<topic>.md`에 쓴다:
+- 맨 위: 리뷰한 커밋 범위, 판정 한 줄 — `APPROVED` / `CHANGES REQUESTED` / `NOT ASSESSED(이유)`
+- 발견 사항마다: 파일:줄, 심각도(`blocker` 버그·크래시 / `major` 의도 불일치·성능 / `minor` 표준·가독성 / `nit`),
+  무엇이 문제인지, 어떤 입력·상황에서 어떻게 틀리는지, 제안하는 수정(코드 조각 가능)
+- 확인하지 못한 것은 따로 적는다. 확인 못 한 것을 통과로 적지 않는다.
 
 ## 하지 않는 것
 
-- **게임 코드와 설계 문서를 고치지 않는다.** 버그는 리포트로 넘기고, 수정은 Claude가 한다.
-  (예외: 사용자가 명시적으로 시킨 경우, 또는 `tests/` 아래 자동 테스트 파일 작성)
-- `.claude/`, `CLAUDE.md`, `GEMINI.md`, `project.yaml`을 고치지 않는다.
-- 커밋·푸시는 사용자가 시킬 때만 한다. 메시지는 Conventional Commits (`test: ...`, `docs(qa): ...`).
-- 자동 테스트 프레임워크(gdUnit4)는 아직 설치 전이다(`/test-setup` 예정). 설치는 사용자 확인 후에만.
+- **코드를 직접 고치지 않는다.** 수정 제안은 리포트에 쓰고, 반영은 Claude(개발)가 한다.
+  (예외: 사용자가 명시적으로 시킨 경우)
+- `.claude/`, `CLAUDE.md`, `GEMINI.md`, `project.yaml`, `design/`을 고치지 않는다.
+- 커밋·푸시는 사용자가 시킬 때만 한다. 메시지는 `docs(review): ...`.
 
 ## 끝나면
 
-`production/next-up.md`의 "다음 작업 3" 상태를 갱신하고, 리포트 경로와 FAIL 항목을 요약한다.
+`production/next-up.md`의 "코드 리뷰" 상태를 갱신하고, 리포트 경로와 blocker/major 개수를 요약한다.

@@ -79,8 +79,9 @@ elsewhere in the repo, so they are restated here rather than lost:
   the memory, not the conversation. Read it first after any compaction, crash, or
   `/clear`.
 - **`production/next-up.md` is the shared, git-tracked handoff** between agents
-  (Claude = game dev, Gemini = VFX via `GEMINI.md`, Codex = testing via
-  `AGENTS.md`, run through Paseo). `active.md` is gitignored and absent from
+  (Claude = game dev; a second Claude session = tester, following
+  `docs/agents/claude-tester.md` when told to take that role; Gemini = VFX via
+  `GEMINI.md`; Codex = code review via `AGENTS.md`; run through Paseo). `active.md` is gitignored and absent from
   other agents' worktrees: read `next-up.md` at session start, and update your
   section of it when work changes hands.
 - **Helpers in `.claude/scripts/` emit observations, never verdicts.** A script
