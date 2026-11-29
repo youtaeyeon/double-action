@@ -50,6 +50,10 @@ const MAX_ENEMIES := 350
 const ENEMY_HP_BASE := 16.0
 const ENEMY_HP_GROWTH_SEC := 60.0      # enemy hp = 16 × (1 + t/60): 1:00 → 32, 5:00 → 96
 const FAST_HP_MULT := 0.6
+const ENEMY_SPEED_BASE := 45.0         # enemy speed = min(115, 45 + 0.26 t): 1:05 → 62, 4:29 → 115
+const ENEMY_SPEED_PER_SEC := 0.26
+const ENEMY_SPEED_MAX := 115.0
+const FAST_SPEED_MULT := 1.7
 const CONTACT_DPS_BASE := 14.0
 const CONTACT_DPS_GROWTH_SEC := 150.0  # contact dps = 14 × (1 + t/150): 2:30 → 28, 5:00 → 42 (per enemy)
 const CONTACT_MAX_TOUCHING := 4
@@ -90,6 +94,11 @@ const START_WEAPON := "revolver"
 const AIM_STICK_TURN := 14.0   # pad aim turn rate while focusing (scaled by aim speed ratio)
 const BOT_AIM_SPEED := 1500.0  # autotest crosshair px/s (scaled by aim speed ratio)
 const BOT_FORCED_DEATH_SEC := 60.0
+const BOT_CHARGE_PERIOD := 7.0
+const BOT_CHARGE_HOLDS = [[3.5, 5.1], [5.25, 5.75], [5.9, 7.0]]  # RMB hold windows: full, ~0.5 s, ~1.1 s
+const CLICKTEST_FRAMES := 20           # frames the bot keeps LMB held after picking a card with it
+const MODE_NAMES = ["1인", "2인"]
+const MODE_DESCS = ["혼자서 이동(WASD)과 조준·사격(마우스)을 모두", "P1 키보드 이동 · P2 마우스 조준·사격"]
 
 # pool 0 = P1 (move / auto attacks), pool 1 = P2 (shooting)
 const TRAITS = [
@@ -183,6 +192,21 @@ var death_t := 0.0
 var gun_shoot_t := 10.0
 var moving := false
 
+var screen := "menu"          # menu → weapon → game
+var menu_sel := 0
+var weapon_sel := 0
+var selected_weapon := START_WEAPON
+var skip_menu := false
+var charging := false         # RMB charge in progress
+var rmb_prev := false
+var pending_charge := -1.0    # mult of a released charge shot waiting for fire_cd; < 0 = none
+var pending_ratio := 0.0
+var speed_log_next := 0.0
+var menu_timer := 0.0
+var menu_step := 0
+var bot_btn := {}
+var clicktest_frames := 0
+
 var cam: Camera2D
 var ui: Node2D
 
@@ -200,6 +224,8 @@ func _ready() -> void:
 			autotest = true
 		elif a == "--two":
 			two_player = true
+		elif a == "--skip-menu":
+			skip_menu = true
 		elif a.begins_with("--shot-dir="):
 			shot_dir = a.substr(11)
 	if autotest:
@@ -216,6 +242,12 @@ func _ready() -> void:
 	layer.add_child(ui)
 	ui.draw.connect(_draw_ui)
 	reset_run()
+	screen = "game" if skip_menu else "menu"
+	if autotest:
+		var table: Array = []
+		for t in [0.0, 30.0, 60.0, 65.0, 120.0, 180.0, 240.0, 269.0, 300.0]:
+			table.append("t=%d new=%.1f old=%.1f" % [t, _enemy_speed(t), minf(115.0, 62.0 + t * 0.2)])
+		_log("ENEMY speed table: " + " | ".join(table))
 
 
 func reset_run() -> void:
@@ -234,13 +266,17 @@ func reset_run() -> void:
 	blade_cd = 0.0
 	dyn_lv = 0
 	dyn_cd = 0.0
-	weapon_id = START_WEAPON
+	weapon_id = selected_weapon
 	ammo = int(_wpn()["mag"])
 	reload_t = 0.0
 	reload_len = _reload_total()
 	fire_block = false
 	fire_cd = 0.0
 	focus_t = 0.0
+	charging = false
+	rmb_prev = false
+	pending_charge = -1.0
+	speed_log_next = 0.0
 	fire_interval_mult = 1.0
 	damage_mult = 1.0
 	reload_mult = 1.0
@@ -270,6 +306,14 @@ func reset_run() -> void:
 
 func _process(delta: float) -> void:
 	delta = minf(delta, 0.05)
+	if screen != "game":
+		if Input.mouse_mode != Input.MOUSE_MODE_VISIBLE:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		if autotest:
+			_autotest_menu(delta)
+		queue_redraw()
+		ui.queue_redraw()
+		return
 	if dead:
 		death_t += delta
 	if not dead and not picking:
@@ -293,6 +337,9 @@ func _process(delta: float) -> void:
 func _simulate(delta: float) -> void:
 	run_time += delta
 	anim_t += delta
+	if run_time >= speed_log_next:
+		_log("ENEMY speed t=%.1f spawn_speed=%.1f (old %.1f)" % [run_time, _enemy_speed(run_time), minf(115.0, 62.0 + run_time * 0.2)])
+		speed_log_next += 10.0
 	gun_shoot_t += delta
 	hurt_flash = maxf(0.0, hurt_flash - delta)
 	_update_body(delta)
@@ -339,6 +386,10 @@ func _aim_speed_factor() -> float:
 
 func _reload_total() -> float:
 	return float(_wpn()["reload"]) * reload_mult
+
+
+func _enemy_speed(t: float) -> float:
+	return minf(ENEMY_SPEED_MAX, ENEMY_SPEED_BASE + t * ENEMY_SPEED_PER_SEC)
 
 
 func _contact_dps() -> float:
@@ -419,6 +470,9 @@ func _read_gun_input(delta: float) -> Dictionary:
 
 
 func _input(event: InputEvent) -> void:
+	if screen != "game":
+		_menu_input(event)
+		return
 	if event is InputEventMouseMotion:
 		aim_with_stick = false
 	if event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_A:
@@ -427,11 +481,10 @@ func _input(event: InputEvent) -> void:
 			_try_dash()
 	if event is InputEventKey and event.pressed and not event.echo:
 		var k: int = event.physical_keycode
-		if k == KEY_F1:
-			two_player = not two_player
+		if k == KEY_R and dead:
 			reset_run()
-		elif k == KEY_R and dead:
-			reset_run()
+		elif k == KEY_M and dead:
+			_go_menu()
 		elif k == KEY_SPACE:
 			_try_dash()
 		elif picking and k >= KEY_1 and k < KEY_1 + offers[0].size():
@@ -439,15 +492,79 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and not event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			fire_block = false
-		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			_reset_focus("release-event")  # also applies while a menu is open
+		elif event.button_index == MOUSE_BUTTON_RIGHT and (picking or dead):
+			_reset_focus("release-in-menu")  # charge is cancelled, not fired
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and picking:
 		var p := 1 if two_player else 0
-		var mp := ui.get_local_mouse_position()
 		for i in offers[p].size():
-			if _card_rect(p, i).has_point(mp):
+			if _card_rect(p, i).has_point(event.position):
 				fire_block = true
 				_pick(p, i)
+
+
+# ---------------- menus ----------------
+
+func _go_menu() -> void:
+	screen = "menu"
+	menu_timer = 0.0
+	menu_step = 0
+
+
+func _menu_count() -> int:
+	return MODE_NAMES.size() if screen == "menu" else WEAPONS.size()
+
+
+func _menu_rect(i: int) -> Rect2:
+	return Rect2(400.0, 280.0 + i * 120.0, 480.0, 100.0)
+
+
+func _menu_input(event: InputEvent) -> void:
+	var count := _menu_count()
+	var sel := menu_sel if screen == "menu" else weapon_sel
+	if event is InputEventKey and event.pressed and not event.echo:
+		var k: int = event.physical_keycode
+		if k in [KEY_UP, KEY_W, KEY_LEFT, KEY_A]:
+			sel = posmod(sel - 1, count)
+		elif k in [KEY_DOWN, KEY_S, KEY_RIGHT, KEY_D]:
+			sel = posmod(sel + 1, count)
+		elif k in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
+			_menu_confirm(sel)
+			return
+		elif k >= KEY_1 and k < KEY_1 + count:
+			_menu_confirm(k - KEY_1)
+			return
+		elif k in [KEY_ESCAPE, KEY_BACKSPACE] and screen == "weapon":
+			_go_menu()
+			return
+	if event is InputEventMouseMotion:
+		for i in count:
+			if _menu_rect(i).has_point(event.position):
+				sel = i
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		for i in count:
+			if _menu_rect(i).has_point(event.position):
+				_menu_confirm(i)
+				return
+	if screen == "menu":
+		menu_sel = sel
+	else:
+		weapon_sel = sel
+
+
+func _menu_confirm(i: int) -> void:
+	if screen == "menu":
+		menu_sel = i
+		two_player = i == 1
+		screen = "weapon"
+		weapon_sel = 0
+	else:
+		weapon_sel = i
+		selected_weapon = WEAPONS.keys()[i]
+		screen = "game"
+		reset_run()
+		fire_block = true  # a click that picked the weapon must not fire; cleared on LMB release
+	menu_timer = 0.0
+	menu_step = 0
 
 
 # ---------------- simulation: P1 ----------------
@@ -538,34 +655,62 @@ func _update_dynamite(delta: float) -> void:
 
 # ---------------- simulation: P2 ----------------
 
+## P2 gun. LMB = normal fire. RMB hold = charge (slows the crosshair), RMB release = one charged shot
+## at the multiplier reached. LMB is blocked while RMB is held. No charge during reload.
 func _update_gun(delta: float) -> void:
 	var inp := _read_gun_input(delta)
+	var held: bool = inp["focus"]
+	var pressed_edge := held and not rmb_prev
+	var released_edge := rmb_prev and not held
+	rmb_prev = held
 	fire_cd -= delta
+	if clicktest_frames > 0:
+		_log("CLICKTEST frame=%d lmb=%s fire_block=%s ammo=%d fire_cd=%.2f" % [CLICKTEST_FRAMES - clicktest_frames + 1, Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT), fire_block, ammo, fire_cd])
 	if reload_t > 0.0:
-		focus_t = 0.0
+		if released_edge:
+			_log("CHARGE release during reload t=%.2f -> no shot" % run_time)
 		reload_t -= delta
 		if reload_t <= 0.0:
 			reload_t = 0.0
 			ammo = int(_wpn()["mag"])
 			_log("RELOAD done t=%.2f len=%.2f" % [run_time, reload_len])
 		return
-	# rule A: focus keeps charging while firing; resets on RMB release or reload start
-	if inp["focus"]:
-		if focus_t == 0.0:
-			_log("FOCUS start t=%.2f" % run_time)
+	if held and not charging and ammo > 0 and pending_charge < 0.0:
+		charging = true
+		focus_t = 0.0
+		_log("CHARGE start t=%.2f%s" % [run_time, "" if pressed_edge else " (RMB held through reload)"])
+	if charging and held:
 		focus_t += delta
 		if _focus_ratio() >= 1.0 and not focus_logged_full:
 			focus_logged_full = true
-			_log("FOCUS full t=%.2f held=%.2fs mult=%.2f" % [run_time, focus_t, _focus_mult()])
-	else:
-		_reset_focus("release")
-	if inp["fire"] and fire_cd <= 0.0 and ammo > 0:
-		fire_cd = float(_wpn()["interval"]) * fire_interval_mult
-		_log("SHOT t=%.2f ammo=%d focus=%.2fs mult=%.2f" % [run_time, ammo, focus_t, _focus_mult()])
-		_shoot()
-		ammo -= 1
-		if ammo <= 0:
-			_start_reload()
+			_log("CHARGE full t=%.2f held=%.2fs mult=%.2f" % [run_time, focus_t, _focus_mult()])
+	if released_edge and charging:
+		pending_charge = _focus_mult()
+		pending_ratio = _focus_ratio()
+		_log("CHARGE release t=%.2f held=%.2fs mult=%.2f" % [run_time, focus_t, pending_charge])
+		charging = false
+		focus_t = 0.0
+		focus_logged_full = false
+	if pending_charge > 0.0:
+		if fire_cd <= 0.0 and ammo > 0:
+			_fire(pending_charge, pending_ratio, "charge")
+			pending_charge = -1.0
+	elif inp["fire"] and not held and fire_cd <= 0.0 and ammo > 0:
+		_fire(1.0, 0.0, "normal")
+	if clicktest_frames > 0:
+		clicktest_frames -= 1
+		if clicktest_frames == 0:
+			_log("CLICKTEST end t=%.2f" % run_time)
+			_bot_button(MOUSE_BUTTON_LEFT, false, crosshair)
+
+
+func _fire(mult: float, ratio: float, kind: String) -> void:
+	fire_cd = float(_wpn()["interval"]) * fire_interval_mult
+	_log("SHOT t=%.2f kind=%s ammo=%d mult=%.2f" % [run_time, kind, ammo, mult])
+	_shoot(mult, ratio)
+	ammo -= 1
+	if ammo <= 0:
+		_start_reload()
 
 
 func _start_reload() -> void:
@@ -576,8 +721,9 @@ func _start_reload() -> void:
 
 
 func _reset_focus(reason: String) -> void:
-	if focus_t > 0.0:
-		_log("FOCUS reset reason=%s t=%.2f held=%.2fs mult_before=%.2f -> %.2f" % [reason, run_time, focus_t, _focus_mult(), 1.0])
+	if charging or focus_t > 0.0:
+		_log("CHARGE cancel reason=%s t=%.2f held=%.2fs mult_before=%.2f -> no shot" % [reason, run_time, focus_t, _focus_mult()])
+	charging = false
 	focus_t = 0.0
 	focus_logged_full = false
 
@@ -588,14 +734,13 @@ func _log(msg: String) -> void:
 		print(msg)
 
 
-func _shoot() -> void:
+func _shoot(mult: float, fr: float) -> void:
 	var w := _wpn()
 	gun_shoot_t = 0.0
 	var spread: float = w["spread"]
-	var dmg: float = float(w["damage"]) * damage_mult * _focus_mult()
+	var dmg: float = float(w["damage"]) * damage_mult * mult
 	var spd: float = float(w["bullet_speed"]) * bullet_speed_mult
 	var life: float = float(w["bullet_life"]) * bullet_life_mult
-	var fr := _focus_ratio()
 	for i in shots:
 		var ang := aim_dir.angle() + (i - (shots - 1) / 2.0) * spread
 		var d := Vector2.from_angle(ang)
@@ -617,7 +762,7 @@ func _spawn(delta: float) -> void:
 		var pos := p_pos + Vector2.from_angle(randf() * TAU) * SPAWN_RADIUS
 		var fast := run_time > 60.0 and randf() < 0.25
 		var hp := ENEMY_HP_BASE * (1.0 + run_time / ENEMY_HP_GROWTH_SEC) * (FAST_HP_MULT if fast else 1.0)
-		var spd := minf(115.0, 62.0 + run_time * 0.2) * (1.7 if fast else 1.0)
+		var spd := _enemy_speed(run_time) * (FAST_SPEED_MULT if fast else 1.0)
 		enemies.append({"id": next_id, "pos": pos, "hp": hp, "speed": spd, "fast": fast, "flash": 0.0})
 		next_id += 1
 
@@ -1033,6 +1178,9 @@ func _card_rect(p: int, i: int) -> Rect2:
 
 
 func _draw_ui() -> void:
+	if screen != "game":
+		_draw_menu()
+		return
 	ui.draw_rect(Rect2(0, 0, 1280, 10), Color(0, 0, 0, 0.5))
 	ui.draw_rect(Rect2(0, 0, 1280.0 * xp / xp_need, 10), C_GEM)
 	ui.draw_rect(Rect2(20, 24, 260, 18), Color(0, 0, 0, 0.5))
@@ -1046,8 +1194,8 @@ func _draw_ui() -> void:
 	_text(Vector2(20, 84), "레벨 %d    처치 %d" % [level, kills], 20)
 	_text(Vector2(0, 50), _fmt_time(run_time), 30, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 1280.0)
 	_text(Vector2(0, 40), "적 체력 ×%.2f · 접촉 피해 %.0f/s" % [1.0 + run_time / ENEMY_HP_GROWTH_SEC, _contact_dps()], 14, Color(1, 1, 1, 0.8), HORIZONTAL_ALIGNMENT_RIGHT, 1260.0)
-	var mode := "2인 — P1 이동 WASD·대시 Space · P2 좌클릭 사격·우클릭 정조준" if two_player else "1인 — WASD 이동·Space 대시 · 좌클릭 사격·우클릭 정조준"
-	_text(Vector2(20, 704), mode + "      [F1] 1인/2인 전환", 16)
+	var mode := "2인 — P1 이동 WASD·대시 Space · P2 좌클릭 사격 · 우클릭 유지=충전, 떼면 발사" if two_player else "1인 — WASD 이동·Space 대시 · 좌클릭 사격 · 우클릭 유지=충전, 떼면 발사"
+	_text(Vector2(20, 704), mode, 16)
 	_draw_ammo()
 	if not picking and not dead:
 		_draw_crosshair()
@@ -1091,6 +1239,35 @@ func _draw_crosshair() -> void:
 	_text(c + Vector2(30, 44), str(ammo), 14, Color(1, 1, 1, 0.9))
 	if focus_t > 0.0:
 		_text(c + Vector2(40, -30), "×%.2f" % _focus_mult(), 15, C_FOCUS)
+
+
+func _draw_menu() -> void:
+	ui.draw_rect(Rect2(0, 0, 1280, 720), Color(0.08, 0.05, 0.04, 0.72))
+	_text(Vector2(0, 150), "더블 액션", 60, C_GOLD, HORIZONTAL_ALIGNMENT_CENTER, 1280.0)
+	var sel := menu_sel
+	var keys: Array = WEAPONS.keys()
+	if screen == "menu":
+		_text(Vector2(0, 220), "모드를 고르세요", 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 1280.0)
+	else:
+		sel = weapon_sel
+		_text(Vector2(0, 220), "%s — 무기를 고르세요" % MODE_NAMES[1 if two_player else 0], 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 1280.0)
+	for i in _menu_count():
+		var r := _menu_rect(i)
+		var on := i == sel
+		ui.draw_rect(r, Color(0.35, 0.25, 0.08, 0.95) if on else Color(0.16, 0.11, 0.09, 0.95))
+		ui.draw_rect(r, C_GOLD if on else Color(0.85, 0.7, 0.5), false, 4.0 if on else 2.0)
+		_text(r.position + Vector2(0, 40), str(i + 1), 20, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 16.0)
+		if screen == "menu":
+			_text(r.position + Vector2(20, 44), MODE_NAMES[i], 30, C_GOLD)
+			_text(r.position + Vector2(20, 80), MODE_DESCS[i], 17)
+		else:
+			var w: Dictionary = WEAPONS[keys[i]]
+			_text(r.position + Vector2(20, 44), w["name"], 30, C_GOLD)
+			_text(r.position + Vector2(20, 80), "탄창 %d · 연사 %.2f초 · 재장전 %.1f초 · 충전 최대 ×%.1f (%.1f초)" % [w["mag"], w["interval"], w["reload"], w["focus_max_mult"], w["focus_time"]], 16)
+	var hint := "↑↓ / W·S 고르기 · Enter 또는 숫자키 · 마우스 클릭"
+	if screen == "weapon":
+		hint += " · Esc 뒤로"
+	_text(Vector2(0, 660), hint, 18, Color(1, 1, 1, 0.8), HORIZONTAL_ALIGNMENT_CENTER, 1280.0)
 
 
 func _draw_trait_list(pool: int, rect: Rect2, header: String) -> void:
@@ -1150,7 +1327,7 @@ func _draw_dead() -> void:
 	ui.draw_rect(Rect2(0, 0, 1280, 720), Color(0, 0, 0, 0.6))
 	_text(Vector2(0, 200), "쓰러졌다", 56, C_HP, HORIZONTAL_ALIGNMENT_CENTER, 1280.0)
 	_text(Vector2(0, 260), "생존 %s  ·  레벨 %d  ·  처치 %d" % [_fmt_time(run_time), level, kills], 26, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 1280.0)
-	_text(Vector2(0, 304), "[R] 다시 하기     [F1] 1인/2인 전환", 20, C_GOLD, HORIZONTAL_ALIGNMENT_CENTER, 1280.0)
+	_text(Vector2(0, 304), "[R] 같은 모드·무기로 다시     [M] 메인 화면", 20, C_GOLD, HORIZONTAL_ALIGNMENT_CENTER, 1280.0)
 	_text(Vector2(0, 380), "이번 세션 기록", 20, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 1280.0)
 	for i in history.size():
 		var h: Dictionary = history[i]
@@ -1195,7 +1372,68 @@ func _bot_gun(factor: float, delta: float) -> Dictionary:
 	var m := _to_world(crosshair) - p_pos
 	if m.length() > 4.0:
 		aim_dir = m.normalized()
-	return {"fire": t >= 0, "focus": fmod(run_time, 7.0) >= 3.5}
+	var ph := fmod(run_time, BOT_CHARGE_PERIOD)
+	var want_rmb := false
+	for w in BOT_CHARGE_HOLDS:
+		if ph >= w[0] and ph < w[1]:
+			want_rmb = true
+	if clicktest_frames > 0:
+		want_rmb = false
+	else:
+		_bot_button(MOUSE_BUTTON_LEFT, t >= 0, crosshair)
+	_bot_button(MOUSE_BUTTON_RIGHT, want_rmb, crosshair)
+	# buttons go through Input like a real mouse; read them back the same way the mouse path does
+	var lmb := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	if fire_block and not lmb:
+		fire_block = false
+	return {"fire": lmb and not fire_block, "focus": Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)}
+
+
+## Injects a mouse button event (autotest) so it reaches _input and Input state like a real click.
+func _bot_button(btn: MouseButton, down: bool, pos: Vector2) -> void:
+	if bool(bot_btn.get(btn, false)) == down:
+		return
+	bot_btn[btn] = down
+	var ev := InputEventMouseButton.new()
+	ev.button_index = btn
+	ev.pressed = down
+	ev.position = pos
+	ev.global_position = pos
+	Input.parse_input_event(ev)
+
+
+func _bot_key(k: int) -> void:
+	for down in [true, false]:
+		var ev := InputEventKey.new()
+		ev.keycode = k as Key
+		ev.physical_keycode = k as Key
+		ev.pressed = down
+		Input.parse_input_event(ev)
+
+
+## Autotest: menu → weapon select via injected keys / clicks, with screenshots.
+func _autotest_menu(delta: float) -> void:
+	menu_timer += delta
+	if screen == "menu":
+		if menu_step == 0 and menu_timer > 0.3:
+			menu_step = 1
+			if two_player:
+				_bot_key(KEY_DOWN)
+		elif menu_step == 1 and menu_timer > 0.7:
+			menu_step = 2
+			_snap("00a-menu")
+		elif menu_step == 2 and menu_timer > 1.2:
+			menu_step = 3
+			_bot_key(KEY_ENTER)
+	elif screen == "weapon":
+		if menu_step == 0 and menu_timer > 0.5:
+			menu_step = 1
+			_snap("00b-weapon")
+		elif menu_step == 1 and menu_timer > 1.0:
+			menu_step = 2
+			var c := _menu_rect(0).get_center()
+			_bot_button(MOUSE_BUTTON_LEFT, true, c)
+			_bot_button(MOUSE_BUTTON_LEFT, false, c)
 
 
 func _bot_choice(p: int) -> int:
@@ -1244,12 +1482,25 @@ func _autotest_pick(delta: float) -> void:
 		return
 	if _has_stacked_trait() and not shots_taken.has("03b-levelup-stacked"):
 		return
-	_pick(0, _bot_choice(0))
-	if two_player:
-		_pick(1, _bot_choice(1))
+	if two_player and chosen[0] == -1:
+		_bot_key(KEY_1 + _bot_choice(0))
+		return
+	var p := 1 if two_player else 0
+	if chosen[p] != -1:
+		return
+	# release RMB inside the menu (charge must cancel), then click the card and keep LMB held
+	_bot_button(MOUSE_BUTTON_RIGHT, false, crosshair)
+	_bot_button(MOUSE_BUTTON_LEFT, false, crosshair)
+	var c := _card_rect(p, _bot_choice(p)).get_center()
+	_bot_button(MOUSE_BUTTON_LEFT, true, c)
+	clicktest_frames = CLICKTEST_FRAMES
+	auto_pick_timer = -1000.0  # one click per pick screen; _start_pick resets the timer
+	_log("CLICKTEST card click t=%.2f ammo=%d fire_cd=%.2f (LMB stays held %d frames)" % [run_time, ammo, fire_cd, CLICKTEST_FRAMES])
 
 
 func _autotest_tick() -> void:
+	if screen != "game":
+		return
 	if run_time >= 8.0 and not shots_taken.has("01-early"):
 		_snap("01-early")
 	if picking and auto_pick_timer > 0.4 and not shots_taken.has("02-levelup"):

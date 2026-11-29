@@ -1,0 +1,2 @@
+Reviewed-Content-Hash: prototypes/double-action-concept/main.gd b08d92ebb97ffc049139959678a22cd481e07a8d
+Reviewed-Content-Hash: prototypes/double-action-concept/README.md c5ba902ee6339729d6e8a18505698df45bafd1e8
