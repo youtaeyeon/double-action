@@ -9,7 +9,7 @@ const C_SAND := Color("D4924E")          # floor
 const C_SAND_DARK := Color("A8663A")     # floor shadow / terrain shading
 const C_SAND_LATE := Color("A87080")     # floor at DUSK_FULL_SEC (dusk shift applies to floor/terrain only)
 const C_TERRAIN_LINE := Color("5A3220")  # terrain outline
-const C_ENEMY_SHOT_RIM := Color("C9A2FF") # enemy bullet rim (no ranged enemy yet)
+const C_ENEMY_SHOT_RIM := Color("C9A2FF") # enemy bullet rim
 const C_ENEMY_SHOT_CORE := Color("2B1D2E")
 const C_FAST_BODY := Color("A0283C")
 const C_FAST_LINE := Color("4A0E1C")
@@ -39,9 +39,38 @@ const GUN_Y := -11.0                   # sprite px above the feet where the gun 
 const SHOOT_ANIM_TIME := 0.25          # s the gun shows its shoot_* frames after a shot
 const DIRS8 = ["e", "se", "s", "sw", "w", "nw", "n", "ne"]
 const GUN_BEHIND_DIRS = ["n", "ne", "nw"]
+const SNIPER_SHEET := "characters/enemy/enemy-raider-chibi-b.json"
+const BOMBER_SHEET := "characters/enemy/enemy-raider-chibi-b.json"
+const CHARGER_SHEET := "characters/enemy/enemy-raider-chibi-b.json"
+const SNIPER_START := 45.0
+const HEAVY_START := 90.0
+const SPECIAL_CHANCE := 0.05 # per unlocked kind per spawn
+const WARN_TIME := {"sniper": 0.8, "bomber": 1.0, "charger": 0.5}
+const ATTACK_RANGE := {"sniper": 300.0, "bomber": 76.0, "charger": 190.0}
+const TINT := {"sniper": Color(0.7, 1.4, 1.8), "bomber": Color(1.8, 1.0, 0.65), "charger": Color(1.5, 1.5, 0.65)}
+const SPECIAL_COOLDOWN := 2.4
+const SHOT_SPEED := 320.0
+const SHOT_LIFE := 2.0
+const SHOT_RADIUS := 5.0
+const BLAST_RADIUS := 95.0
+const RUSH_SPEED := 480.0
+const RUSH_TIME := 0.45
+const HIT_IFRAME := 1.0
+const HITSTOP := 0.04
+const SHAKE_TIME := 0.22
+const SHAKE_PX := 7.0
+const SHAKE_RATE := Vector2(103.0, 79.0)
+const BOT_HOLD_POSITION_SEC := 100.0
+const BLINK_PERIOD := 0.12
+const PULSE_PERIOD := 0.85
+const EDGE_WIDTH := 12.0
+const REGEN_INTERVAL := 18.0
 const SHEETS = {
 	"player-body": "characters/player/player-body-chibi-b.json",
 	"player-gun": "characters/player/player-gun-chibi-b.json",
+	"sniper": SNIPER_SHEET,
+	"bomber": BOMBER_SHEET,
+	"charger": CHARGER_SHEET,
 	"enemy-raider": "characters/enemy/enemy-raider-chibi-b.json",
 	"knife-slash": "vfx/move/knife-slash.json",
 	"dynamite-trail": "vfx/move/dynamite-trail.json",
@@ -68,12 +97,9 @@ const ENEMY_SPEED_BASE := 45.0         # enemy speed = min(115, 45 + 0.26 t): 1:
 const ENEMY_SPEED_PER_SEC := 0.26
 const ENEMY_SPEED_MAX := 115.0
 const FAST_SPEED_MULT := 1.7
-const CONTACT_DPS_BASE := 14.0
-const CONTACT_DPS_GROWTH_SEC := 150.0  # contact dps = 14 × (1 + t/150): 2:30 → 28, 5:00 → 42 (per enemy)
-const CONTACT_MAX_TOUCHING := 4
 
 # --- P1: body / movement ---
-const BASE_HP := 100.0
+const BASE_HP := 5
 const BASE_MOVE_SPEED := 170.0
 const BASE_PICKUP_R := 110.0
 const DASH_DIST := 140.0      # px travelled
@@ -107,7 +133,7 @@ const WEAPONS = {
 const START_WEAPON := "revolver"
 const AIM_STICK_TURN := 14.0   # pad aim turn rate while focusing (scaled by aim speed ratio)
 const BOT_AIM_SPEED := 1500.0  # autotest crosshair px/s (scaled by aim speed ratio)
-const BOT_FORCED_DEATH_SEC := 75.0  # past the 60 s fast-enemy start so they get captured
+const BOT_FORCED_DEATH_SEC := 125.0
 const BOT_CHARGE_PERIOD := 7.0
 const BOT_CHARGE_HOLDS = [[3.5, 5.1], [5.25, 5.75], [5.9, 7.0]]  # RMB hold windows: full, ~0.5 s, ~1.1 s
 const CLICKTEST_FRAMES := 20           # frames the bot keeps LMB held after picking a card with it
@@ -121,8 +147,8 @@ const TRAITS = [
 	{"id": "boots", "pool": 0, "name": "박차 장화", "desc": "이동 속도 +12%", "value": 1.12},
 	{"id": "dash", "pool": 0, "name": "가벼운 발놀림", "desc": "대시 쿨다운 -20%", "value": 0.8},
 	{"id": "magnet", "pool": 0, "name": "금속 탐지기", "desc": "경험치 줍는 범위 +40%", "value": 1.4},
-	{"id": "heart", "pool": 0, "name": "강철 심장", "desc": "최대 체력 +20, 즉시 20 회복", "value": 20.0},
-	{"id": "regen", "pool": 0, "name": "위스키", "desc": "초당 체력 1 회복", "value": 1.0},
+	{"id": "heart", "pool": 0, "name": "강철 심장", "desc": "최대 하트 +1, 즉시 1칸 회복", "value": 1},
+	{"id": "regen", "pool": 0, "name": "위스키", "desc": "18초마다 하트 1칸 회복 (중첩 시 주기 단축)", "value": 1.0},
 	{"id": "rate", "pool": 1, "name": "속사", "desc": "연사 간격 -20%", "value": 0.8},
 	{"id": "dmg", "pool": 1, "name": "대구경 탄", "desc": "총 피해 +30%", "value": 1.3},
 	{"id": "pierce", "pool": 1, "name": "관통탄", "desc": "탄이 적 1명을 더 관통", "value": 1.0},
@@ -141,10 +167,14 @@ var font: SystemFont
 
 # P1 body
 var p_pos := Vector2.ZERO
-var p_hp := 100.0
-var p_max_hp := 100.0
+var p_hp := BASE_HP
+var p_max_hp := BASE_HP
 var move_speed := 170.0
 var pickup_r := 110.0
+var bot_encounters := {}
+var hostile_shots: Array[Dictionary] = []
+var hitstop := 0.0
+var regen_clock := 0.0
 var regen := 0.0
 var last_move := Vector2.RIGHT
 var dash_t := 0.0
@@ -270,6 +300,11 @@ func reset_run() -> void:
 	p_hp = p_max_hp
 	move_speed = BASE_MOVE_SPEED
 	pickup_r = BASE_PICKUP_R
+	hostile_shots.clear()
+	bot_encounters.clear()
+	hitstop = 0.0
+	regen_clock = 0.0
+	hurt_flash = 0.0
 	regen = 0.0
 	last_move = Vector2.RIGHT
 	dash_t = 0.0
@@ -331,7 +366,10 @@ func _process(delta: float) -> void:
 	if dead:
 		death_t += delta
 	if not dead and not picking:
-		_simulate(delta)
+		var paused := minf(hitstop, delta)
+		hitstop -= paused
+		if delta > paused:
+			_simulate(delta - paused)
 	else:
 		if not autotest:
 			crosshair = get_viewport().get_mouse_position()
@@ -344,6 +382,7 @@ func _process(delta: float) -> void:
 	if autotest:
 		_autotest_tick()
 	cam.position = p_pos
+	cam.offset = Vector2(sin(anim_t * SHAKE_RATE.x), cos(anim_t * SHAKE_RATE.y)) * SHAKE_PX * hurt_flash / SHAKE_TIME
 	queue_redraw()
 	ui.queue_redraw()
 
@@ -360,7 +399,10 @@ func _simulate(delta: float) -> void:
 	_update_gun(delta)
 	_update_p1_attacks(delta)
 	if regen > 0.0:
-		p_hp = minf(p_max_hp, p_hp + regen * delta)
+		regen_clock += delta * regen
+		if regen_clock >= REGEN_INTERVAL:
+			regen_clock -= REGEN_INTERVAL
+			p_hp = mini(p_max_hp, p_hp + 1)
 	_spawn(delta)
 	_update_enemies(delta)
 	_update_bullets(delta)
@@ -375,7 +417,7 @@ func _simulate(delta: float) -> void:
 		if not bot_near_death_logged:
 			bot_near_death_logged = true
 			_log("BOT would have died t=%.2f level=%d" % [run_time, level])
-		p_hp = 1.0
+		p_hp = 1
 	if p_hp <= 0.0:
 		_die()
 
@@ -404,10 +446,6 @@ func _reload_total() -> float:
 
 func _enemy_speed(t: float) -> float:
 	return minf(ENEMY_SPEED_MAX, ENEMY_SPEED_BASE + t * ENEMY_SPEED_PER_SEC)
-
-
-func _contact_dps() -> float:
-	return CONTACT_DPS_BASE * (1.0 + run_time / CONTACT_DPS_GROWTH_SEC)
 
 
 func _to_world(screen: Vector2) -> Vector2:
@@ -604,7 +642,7 @@ func _try_dash() -> void:
 	dash_dir = last_move
 	dash_t = DASH_TIME
 	dash_cd = dash_cd_max
-	invuln = DASH_IFRAME
+	invuln = maxf(invuln, DASH_IFRAME)
 	fx.append({"sheet": "dash-dust", "pos": _feet(p_pos), "rot": dash_dir.angle(), "age": 0.0})
 
 
@@ -623,6 +661,7 @@ func _update_p1_attacks(delta: float) -> void:
 				var d2 := p_pos.distance_squared_to(e["pos"])
 				if e["hp"] > 0.0 and d2 < reach2:
 					e["hp"] -= dmg
+					hitstop = HITSTOP
 					e["flash"] = 0.08
 					hit = true
 					if d2 < best:
@@ -662,6 +701,7 @@ func _update_dynamite(delta: float) -> void:
 		for e in enemies:
 			if at.distance_squared_to(e["pos"]) < reach2:
 				e["hp"] -= dmg
+				hitstop = HITSTOP
 				e["flash"] = 0.08
 		fx.append({"sheet": "dynamite-explosion", "pos": at, "rot": 0.0, "age": 0.0})
 	dynamites = keep
@@ -774,11 +814,82 @@ func _spawn(delta: float) -> void:
 	var count := 1 + int(run_time / 30.0)
 	for i in count:
 		var pos := p_pos + Vector2.from_angle(randf() * TAU) * SPAWN_RADIUS
-		var fast := run_time > 60.0 and randf() < 0.25
+		var kind := "enemy-raider"
+		var roll := randf()
+		if run_time >= SNIPER_START and roll < SPECIAL_CHANCE:
+			kind = "sniper"
+		elif run_time >= HEAVY_START and roll < SPECIAL_CHANCE * 2:
+			kind = "bomber"
+		elif run_time >= HEAVY_START and roll < SPECIAL_CHANCE * 3:
+			kind = "charger"
+		if autotest:
+			for sample in WARN_TIME:
+				var unlock := SNIPER_START if sample == "sniper" else HEAVY_START
+				if run_time >= unlock and not bot_encounters.has(sample):
+					bot_encounters[sample] = true
+					kind = sample
+					pos = p_pos + Vector2.from_angle(TAU * bot_encounters.size() / WARN_TIME.size()) * float(ATTACK_RANGE[kind]) * 0.9
+					break
+		var fast := kind == "enemy-raider" and run_time > 60.0 and randf() < 0.25
 		var hp := ENEMY_HP_BASE * (1.0 + run_time / ENEMY_HP_GROWTH_SEC) * (FAST_HP_MULT if fast else 1.0)
 		var spd := _enemy_speed(run_time) * (FAST_SPEED_MULT if fast else 1.0)
-		enemies.append({"id": next_id, "pos": pos, "hp": hp, "speed": spd, "fast": fast, "flash": 0.0})
+		enemies.append({"kind": kind, "phase": "walk", "timer": 0.0, "axis": Vector2.RIGHT, "id": next_id, "pos": pos, "hp": hp, "speed": spd, "fast": fast, "flash": 0.0})
 		next_id += 1
+
+
+func _hurt() -> void:
+	if invuln > 0.0:
+		return
+	p_hp -= 1
+	invuln = HIT_IFRAME
+	hurt_flash = SHAKE_TIME
+
+
+func _special_motion(e: Dictionary, walk: Vector2, delta: float) -> Vector2:
+	var kind: String = e["kind"]
+	if kind == "enemy-raider":
+		return walk
+	var pos: Vector2 = e["pos"]
+	e["timer"] -= delta
+	match e["phase"]:
+		"warn":
+			if e["timer"] <= 0.0:
+				e["phase"] = "walk"
+				e["timer"] = SPECIAL_COOLDOWN
+				match kind:
+					"sniper":
+						hostile_shots.append({"pos": pos, "vel": e["axis"] * SHOT_SPEED, "life": SHOT_LIFE})
+					"bomber":
+						fx.append({"sheet": "dynamite-explosion", "pos": pos, "rot": 0.0, "age": 0.0})
+						if pos.distance_to(p_pos) <= BLAST_RADIUS + PLAYER_R:
+							_hurt()
+					"charger":
+						e["phase"] = "rush"
+						e["timer"] = RUSH_TIME
+			return Vector2.ZERO
+		"rush":
+			if e["timer"] > 0.0:
+				return e["axis"] * RUSH_SPEED
+			e["phase"] = "walk"
+			e["timer"] = SPECIAL_COOLDOWN
+	if e["timer"] <= 0.0 and pos.distance_to(p_pos) <= float(ATTACK_RANGE[kind]):
+		e["axis"] = pos.direction_to(p_pos)
+		e["phase"] = "warn"
+		e["timer"] = WARN_TIME[kind]
+		return Vector2.ZERO
+	return walk
+
+
+func _update_hostile_shots(delta: float) -> void:
+	for i in range(hostile_shots.size() - 1, -1, -1):
+		var shot := hostile_shots[i]
+		shot["pos"] += shot["vel"] * delta
+		shot["life"] -= delta
+		if p_pos.distance_to(shot["pos"]) <= PLAYER_R + SHOT_RADIUS:
+			_hurt()
+			hostile_shots.remove_at(i)
+		elif shot["life"] <= 0.0:
+			hostile_shots.remove_at(i)
 
 
 func _cell(pos: Vector2) -> Vector2i:
@@ -821,18 +932,18 @@ func _update_enemies(delta: float) -> void:
 					var l := d.length()
 					if l < min_d and l > 0.01:
 						push += d / l * (min_d - l)
-		epos += (vel + push * 6.0) * delta
+		epos += _special_motion(e, vel + push * 6.0, delta) * delta
 		if dist > SPAWN_RADIUS * 1.6:
 			epos = p_pos - to_p.normalized() * SPAWN_RADIUS
 		e["pos"] = epos
 		e["flash"] = maxf(0.0, float(e["flash"]) - delta)
 		e["dir"] = _dir8(to_p)
-		e["touch"] = dist < ENEMY_R + PLAYER_R
+		e["touch"] = epos.distance_to(p_pos) < ENEMY_R + PLAYER_R
 		if e["touch"]:
 			touching += 1
-	if touching > 0 and invuln <= 0.0:
-		p_hp -= _contact_dps() * mini(touching, CONTACT_MAX_TOUCHING) * delta
-		hurt_flash = 0.12
+	if touching > 0:
+		_hurt()
+	_update_hostile_shots(delta)
 
 
 func _update_bullets(delta: float) -> void:
@@ -846,6 +957,7 @@ func _update_bullets(delta: float) -> void:
 				continue
 			if bpos.distance_squared_to(e["pos"]) < hit_r2:
 				e["hp"] -= b["dmg"]
+				hitstop = HITSTOP
 				e["flash"] = 0.08
 				b["hit"].append(e["id"])
 				if b["hit"].size() > pierce:
@@ -859,7 +971,7 @@ func _collect_dead() -> void:
 	for e in enemies:
 		if e["hp"] <= 0.0:
 			gems.append({"pos": e["pos"], "pull": false})
-			fx.append({"sheet": "enemy-raider", "tag": "death", "pos": _feet(e["pos"]), "rot": 0.0, "age": 0.0})
+			fx.append({"sheet": e["kind"], "tag": "death", "pos": _feet(e["pos"]), "rot": 0.0, "age": 0.0})
 			kills += 1
 		else:
 			keep.append(e)
@@ -949,8 +1061,8 @@ func _apply_perk(idx: int) -> void:
 		"magnet":
 			pickup_r *= v
 		"heart":
-			p_max_hp += v
-			p_hp = minf(p_max_hp, p_hp + v)
+			p_max_hp += int(v)
+			p_hp = mini(p_max_hp, p_hp + int(v))
 		"regen":
 			regen += v
 		"rate":
@@ -989,7 +1101,7 @@ func _grouped_traits(pool: int) -> Array:
 
 func _die() -> void:
 	dead = true
-	p_hp = 0.0
+	p_hp = 0
 	history.push_front({"mode": "2인" if two_player else "1인", "time": run_time, "level": level, "kills": kills})
 	if history.size() > 6:
 		history.resize(6)
@@ -1039,21 +1151,37 @@ func _draw() -> void:
 	var raider: Dictionary = sheets.get("enemy-raider", {})
 	for f in fx:
 		if f.has("tag"):  # enemy death frames lie under the living
-			_blit(self, raider, _tag_frame(raider, f["tag"], f["age"], false), f["pos"], f["rot"])
+			var fallen: Dictionary = sheets[f["sheet"]]
+			_blit(self, fallen, _tag_frame(fallen, f["tag"], f["age"], false), f["pos"], f["rot"])
 	for e in enemies:
 		var tag := "walk_" + str(e.get("dir", "s"))
 		if e["flash"] > 0.0:
 			tag = "hurt"
 		elif e.get("touch", false):
 			tag = "attack"
-		var tint := FAST_MODULATE if e["fast"] else Color.WHITE
-		_blit(self, raider, _tag_frame(raider, tag, anim_t + int(e["id"]) * 0.137), _feet(e["pos"]), 0.0, tint)
+		var kind: String = e["kind"]
+		var sheet: Dictionary = sheets[kind]
+		if e["phase"] == "warn":
+			var pos: Vector2 = e["pos"]
+			if kind == "bomber":
+				draw_circle(pos, BLAST_RADIUS, Color(C_ENEMY_SHOT_RIM, 0.22))
+				draw_arc(pos, BLAST_RADIUS, 0, TAU, 48, C_ENEMY_SHOT_CORE, 3.0)
+			else:
+				var reach := SHOT_SPEED * SHOT_LIFE if kind == "sniper" else RUSH_SPEED * RUSH_TIME
+				var tip: Vector2 = pos + e["axis"] * reach
+				draw_line(pos, tip, C_ENEMY_SHOT_CORE, 5.0)
+				draw_line(pos, tip, C_ENEMY_SHOT_RIM if kind == "sniper" else C_GOLD, 2.0)
+		var tint: Color = FAST_MODULATE if e["fast"] else TINT.get(kind, Color.WHITE)
+		_blit(self, sheet, _tag_frame(sheet, tag, anim_t + int(e["id"]) * 0.137), _feet(e["pos"]), 0.0, tint)
 	for f in fx:
 		var sh: Dictionary = sheets.get(f["sheet"], {})
 		if f.has("tag") or sh.is_empty():
 			continue
 		var fr := mini(sh["frames"].size() - 1, int(f["age"] * float(sh["fps"])))
 		_blit(self, sh, fr, f["pos"], f["rot"])
+	for shot in hostile_shots:
+		draw_circle(shot["pos"], SHOT_RADIUS, C_ENEMY_SHOT_RIM)
+		draw_circle(shot["pos"], SHOT_RADIUS - 2, C_ENEMY_SHOT_CORE)
 	var flight: float = DYNAMITE["flight"]
 	var trail: Dictionary = sheets.get("dynamite-trail", {})
 	for d in dynamites:
@@ -1097,7 +1225,7 @@ func _draw_player() -> void:
 	if dash_t > 0.0:
 		for i in 3:
 			_blit(self, body, bframe, feet - dash_dir * (i + 1) * 14.0, 0.0, Color(1, 1, 1, 0.35 - i * 0.1))
-	var col := Color(1, 1, 1, 0.6) if invuln > 0.0 and not dead else Color.WHITE
+	var col := Color(1, 1, 1, 0.32) if invuln > 0.0 and fmod(invuln, BLINK_PERIOD) < BLINK_PERIOD * 0.5 and not dead else Color.WHITE
 	var gdir := _dir8(aim_dir)
 	var gpos := feet + Vector2(0, GUN_Y * PIXEL_SCALE)
 	var gtag := ("shoot_" if gun_shoot_t < SHOOT_ANIM_TIME else "aim_") + gdir
@@ -1205,9 +1333,11 @@ func _draw_ui() -> void:
 		return
 	ui.draw_rect(Rect2(0, 0, 1280, 10), Color(0, 0, 0, 0.5))
 	ui.draw_rect(Rect2(0, 0, 1280.0 * xp / xp_need, 10), C_GEM)
-	ui.draw_rect(Rect2(20, 24, 260, 18), Color(0, 0, 0, 0.5))
-	ui.draw_rect(Rect2(20, 24, 260.0 * p_hp / p_max_hp, 18), C_HP)
-	_text(Vector2(26, 39), "HP %d / %d" % [ceili(p_hp), int(p_max_hp)], 15)
+	if p_hp == 1 and not dead and not picking:
+		var pulse := 0.55 + 0.25 * sin(anim_t * TAU / PULSE_PERIOD)
+		ui.draw_rect(Rect2(Vector2.ONE * EDGE_WIDTH / 2, VIEW - Vector2.ONE * EDGE_WIDTH), Color(C_HP, pulse), false, EDGE_WIDTH)
+	for i in p_max_hp:
+		_text(Vector2(20 + i * 22, 42), "♥", 24, C_HP if i < p_hp else C_ENEMY_SHOT_CORE)
 	# dash cooldown
 	var dash_ready := 1.0 - dash_cd / dash_cd_max
 	ui.draw_rect(Rect2(20, 48, 120, 8), Color(0, 0, 0, 0.5))
@@ -1215,7 +1345,7 @@ func _draw_ui() -> void:
 	_text(Vector2(148, 58), "대시 [Space]" if dash_cd <= 0.0 else "대시 %.1f" % dash_cd, 13)
 	_text(Vector2(20, 84), "레벨 %d    처치 %d" % [level, kills], 20)
 	_text(Vector2(0, 50), _fmt_time(run_time), 30, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 1280.0)
-	_text(Vector2(0, 40), "적 체력 ×%.2f · 접촉 피해 %.0f/s" % [1.0 + run_time / ENEMY_HP_GROWTH_SEC, _contact_dps()], 14, Color(1, 1, 1, 0.8), HORIZONTAL_ALIGNMENT_RIGHT, 1260.0)
+	_text(Vector2(0, 40), "적 체력 ×%.2f" % (1.0 + run_time / ENEMY_HP_GROWTH_SEC), 14, Color(1, 1, 1, 0.8), HORIZONTAL_ALIGNMENT_RIGHT, 1260.0)
 	var mode := "2인 — P1 이동 WASD·대시 Space · P2 좌클릭 사격 · 우클릭 유지=충전, 떼면 발사" if two_player else "1인 — WASD 이동·Space 대시 · 좌클릭 사격 · 우클릭 유지=충전, 떼면 발사"
 	_text(Vector2(20, 704), mode, 16)
 	_draw_ammo()
@@ -1372,6 +1502,8 @@ func _draw_dead() -> void:
 # ---------------- autotest (evidence capture) ----------------
 
 func _bot_move() -> Vector2:
+	if run_time >= BOT_HOLD_POSITION_SEC and not shots_taken.has("last-heart"):
+		return Vector2.ZERO
 	var away := Vector2.ZERO
 	for e in enemies:
 		var d: Vector2 = p_pos - e["pos"]
@@ -1389,7 +1521,7 @@ func _bot_move() -> Vector2:
 
 
 func _bot_wants_dash() -> bool:
-	if dash_cd > 0.0 or run_time < 5.0:
+	if dash_cd > 0.0 or run_time < 5.0 or run_time >= BOT_HOLD_POSITION_SEC:
 		return false
 	if not shots_taken.has("06-dash"):
 		return true
@@ -1556,6 +1688,15 @@ func _autotest_tick() -> void:
 			_snap("07b-dynamite-trail")
 		if not shots_taken.has("07c-knife-slash") and _fx_age("knife-slash") >= 0.06:
 			_snap("07c-knife-slash")
+	if not picking and not dead:
+		if hurt_flash > 0.0 and not shots_taken.has("hearts-hit"):
+			_snap("hearts-hit")
+		if p_hp == 1 and not shots_taken.has("last-heart"):
+			_snap("last-heart")
+		for e in enemies:
+			var kind: String = e["kind"]
+			if e["phase"] == "warn" and not shots_taken.has(kind) and Rect2(Vector2(130, 100), VIEW - Vector2(260, 200)).has_point(_to_screen(e["pos"])):
+				_snap(kind)
 	if run_time >= 66.0 and not picking and not dead and not shots_taken.has("10-fast-enemies"):
 		for e in enemies:
 			if e["fast"] and Rect2(Vector2(160, 120), VIEW - Vector2(320, 240)).has_point(_to_screen(e["pos"])):
