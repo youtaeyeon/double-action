@@ -72,6 +72,7 @@ const WEAPONS = {
 const START_WEAPON := "revolver"
 const AIM_STICK_TURN := 14.0   # pad aim turn rate while focusing (scaled by aim speed ratio)
 const BOT_AIM_SPEED := 1500.0  # autotest crosshair px/s (scaled by aim speed ratio)
+const BOT_FORCED_DEATH_SEC := 60.0
 
 # pool 0 = P1 (move / auto attacks), pool 1 = P2 (shooting)
 const TRAITS = [
@@ -120,6 +121,9 @@ var dyn_cd := 0.0
 var weapon_id := START_WEAPON
 var ammo := 0
 var reload_t := 0.0
+var reload_len := 1.0  # total time of the reload in progress (fixed at start)
+var fire_block := false  # LMB used to pick a card: ignored for firing until released
+var focus_logged_full := false
 var fire_cd := 0.0
 var focus_t := 0.0
 var fire_interval_mult := 1.0
@@ -163,6 +167,7 @@ var ui: Node2D
 # autotest
 var auto_pick_timer := 0.0
 var shots_taken := {}
+var bot_near_death_logged := false
 
 
 func _ready() -> void:
@@ -207,6 +212,8 @@ func reset_run() -> void:
 	weapon_id = START_WEAPON
 	ammo = int(_wpn()["mag"])
 	reload_t = 0.0
+	reload_len = _reload_total()
+	fire_block = false
 	fire_cd = 0.0
 	focus_t = 0.0
 	fire_interval_mult = 1.0
@@ -272,6 +279,12 @@ func _simulate(delta: float) -> void:
 	for f in fx:
 		f["t"] -= delta
 	fx = fx.filter(func(x): return x["t"] > 0.0)
+	if autotest and p_hp <= 0.0 and run_time < BOT_FORCED_DEATH_SEC:
+		# the bot must reach every evidence shot; log the would-be death and keep it alive
+		if not bot_near_death_logged:
+			bot_near_death_logged = true
+			_log("BOT would have died t=%.2f level=%d" % [run_time, level])
+		p_hp = 1.0
 	if p_hp <= 0.0:
 		_die()
 
@@ -369,7 +382,10 @@ func _read_gun_input(delta: float) -> Dictionary:
 	var m := _to_world(crosshair) - p_pos
 	if m.length() > 4.0:
 		aim_dir = m.normalized()
-	return {"fire": Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT), "focus": focus}
+	var lmb := Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+	if fire_block and not lmb:
+		fire_block = false
+	return {"fire": lmb and not fire_block, "focus": focus}
 
 
 func _input(event: InputEvent) -> void:
@@ -390,11 +406,17 @@ func _input(event: InputEvent) -> void:
 			_try_dash()
 		elif picking and k >= KEY_1 and k < KEY_1 + offers[0].size():
 			_pick(0, k - KEY_1)
+	if event is InputEventMouseButton and not event.pressed:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			fire_block = false
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			_reset_focus("release-event")  # also applies while a menu is open
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and picking:
 		var p := 1 if two_player else 0
 		var mp := ui.get_local_mouse_position()
 		for i in offers[p].size():
 			if _card_rect(p, i).has_point(mp):
+				fire_block = true
 				_pick(p, i)
 
 
@@ -408,11 +430,10 @@ func _update_body(delta: float) -> void:
 	invuln = maxf(0.0, invuln - delta)
 	if autotest and _bot_wants_dash():
 		_try_dash()
-	if dash_t > 0.0:
-		dash_t -= delta
-		p_pos += dash_dir * (DASH_DIST / DASH_TIME) * delta
-	else:
-		p_pos += mv * move_speed * delta
+	var dash_step := minf(dash_t, delta) if dash_t > 0.0 else 0.0
+	p_pos += dash_dir * (DASH_DIST / DASH_TIME) * dash_step
+	p_pos += mv * move_speed * (delta - dash_step)
+	dash_t = maxf(0.0, dash_t - delta)
 
 
 func _try_dash() -> void:
@@ -489,14 +510,21 @@ func _update_gun(delta: float) -> void:
 		if reload_t <= 0.0:
 			reload_t = 0.0
 			ammo = int(_wpn()["mag"])
+			_log("RELOAD done t=%.2f len=%.2f" % [run_time, reload_len])
 		return
 	# rule A: focus keeps charging while firing; resets on RMB release or reload start
 	if inp["focus"]:
+		if focus_t == 0.0:
+			_log("FOCUS start t=%.2f" % run_time)
 		focus_t += delta
+		if _focus_ratio() >= 1.0 and not focus_logged_full:
+			focus_logged_full = true
+			_log("FOCUS full t=%.2f held=%.2fs mult=%.2f" % [run_time, focus_t, _focus_mult()])
 	else:
-		focus_t = 0.0
+		_reset_focus("release")
 	if inp["fire"] and fire_cd <= 0.0 and ammo > 0:
 		fire_cd = float(_wpn()["interval"]) * fire_interval_mult
+		_log("SHOT t=%.2f ammo=%d focus=%.2fs mult=%.2f" % [run_time, ammo, focus_t, _focus_mult()])
 		_shoot()
 		ammo -= 1
 		if ammo <= 0:
@@ -504,8 +532,23 @@ func _update_gun(delta: float) -> void:
 
 
 func _start_reload() -> void:
-	reload_t = _reload_total()
+	_reset_focus("reload")
+	reload_len = _reload_total()
+	reload_t = reload_len
+	_log("RELOAD start t=%.2f len=%.2f" % [run_time, reload_len])
+
+
+func _reset_focus(reason: String) -> void:
+	if focus_t > 0.0:
+		_log("FOCUS reset reason=%s t=%.2f held=%.2fs mult_before=%.2f -> %.2f" % [reason, run_time, focus_t, _focus_mult(), 1.0])
 	focus_t = 0.0
+	focus_logged_full = false
+
+
+## Autotest-only console log for evidence (focus / reload / shot timing).
+func _log(msg: String) -> void:
+	if autotest:
+		print(msg)
 
 
 func _shoot() -> void:
@@ -549,6 +592,8 @@ func _cell(pos: Vector2) -> Vector2i:
 func _update_enemies(delta: float) -> void:
 	var grid := {}
 	for i in enemies.size():
+		if enemies[i]["hp"] <= 0.0:
+			continue  # killed this frame: no push, no contact; reward is paid in _collect_dead
 		var key := _cell(enemies[i]["pos"])
 		if grid.has(key):
 			grid[key].append(i)
@@ -558,6 +603,8 @@ func _update_enemies(delta: float) -> void:
 	var min_d := ENEMY_R * 2.0
 	for i in enemies.size():
 		var e: Dictionary = enemies[i]
+		if e["hp"] <= 0.0:
+			continue
 		var epos: Vector2 = e["pos"]
 		var to_p := p_pos - epos
 		var dist := to_p.length()
@@ -903,7 +950,7 @@ func _draw_ammo() -> void:
 		ui.draw_rect(Rect2(x0 + i * 14.0, 670, 10, 18), C_BULLET if full else Color(0, 0, 0, 0.45))
 		ui.draw_rect(Rect2(x0 + i * 14.0, 670, 10, 18), Color(0, 0, 0, 0.8), false, 1.0)
 	if reload_t > 0.0:
-		var k := 1.0 - reload_t / _reload_total()
+		var k := 1.0 - reload_t / reload_len
 		ui.draw_rect(Rect2(x0, 692, mag * 14.0 - 4.0, 5), Color(0, 0, 0, 0.5))
 		ui.draw_rect(Rect2(x0, 692, (mag * 14.0 - 4.0) * k, 5), Color.WHITE)
 		_text(Vector2(0, 686), "재장전", 15, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, x0 - 8.0)
@@ -918,7 +965,7 @@ func _draw_crosshair() -> void:
 		ui.draw_line(c + d * gap, c + d * (gap + 9.0), Color(0, 0, 0, 0.8), 4.0)
 		ui.draw_line(c + d * gap, c + d * (gap + 9.0), col, 2.0)
 	if reload_t > 0.0:
-		var k := 1.0 - reload_t / _reload_total()
+		var k := 1.0 - reload_t / reload_len
 		ui.draw_arc(c, 26.0, -PI / 2.0, -PI / 2.0 + TAU, 40, Color(0, 0, 0, 0.4), 4.0)
 		ui.draw_arc(c, 26.0, -PI / 2.0, -PI / 2.0 + TAU * k, 40, Color.WHITE, 3.0)
 		_text(c + Vector2(-30, 46), "재장전", 14)
@@ -1041,11 +1088,22 @@ func _bot_choice(p: int) -> int:
 		var idx: int = offers[p][i]
 		var rank := BOT_PICK_ORDER.find(TRAITS[idx]["id"])
 		var pool: int = TRAITS[idx]["pool"]
-		var score: float = float(rank) + traits_taken[pool].count(idx) * 3.0 + traits_taken[pool].size() * 2.0
+		var have: int = traits_taken[pool].count(idx)
+		var score: float = float(rank) + have * 3.0 + traits_taken[pool].size() * 2.0
+		if have == 1 and not _has_stacked_trait():
+			score -= 100.0  # take one trait twice so the ×N grouping gets captured
 		if score < best_score:
 			best_score = score
 			best = i
 	return best
+
+
+func _has_stacked_trait() -> bool:
+	for pool in 2:
+		for idx in traits_taken[pool]:
+			if traits_taken[pool].count(idx) > 1:
+				return true
+	return false
 
 
 func _traits_total() -> int:
@@ -1057,6 +1115,8 @@ func _autotest_pick(delta: float) -> void:
 	if auto_pick_timer < 1.0 or not shots_taken.has("02-levelup"):
 		return
 	if _traits_total() >= 3 and not shots_taken.has("03-levelup-traits"):
+		return
+	if _has_stacked_trait() and not shots_taken.has("03b-levelup-stacked"):
 		return
 	_pick(0, _bot_choice(0))
 	if two_player:
@@ -1070,8 +1130,10 @@ func _autotest_tick() -> void:
 		_snap("02-levelup")
 	if picking and auto_pick_timer > 0.4 and _traits_total() >= 3 and not shots_taken.has("03-levelup-traits"):
 		_snap("03-levelup-traits")
+	if picking and auto_pick_timer > 0.4 and _has_stacked_trait() and not shots_taken.has("03b-levelup-stacked"):
+		_snap("03b-levelup-stacked")
 	if not picking and not dead:
-		if reload_t > 0.0 and reload_t < _reload_total() * 0.6 and run_time > 2.0 and not shots_taken.has("04-reload"):
+		if reload_t > 0.0 and reload_t < reload_len * 0.6 and run_time > 2.0 and not shots_taken.has("04-reload"):
 			_snap("04-reload")
 		if _focus_ratio() >= 1.0 and not shots_taken.has("05-focus"):
 			_snap("05-focus")
@@ -1085,8 +1147,8 @@ func _autotest_tick() -> void:
 				_snap("07-p1-attacks")
 	if run_time >= 30.0 and not shots_taken.has("08-mid"):
 		_snap("08-mid")
-	if run_time >= 60.0 and not dead:
-		p_hp = 0.0
+	if run_time >= BOT_FORCED_DEATH_SEC and not dead and not picking:
+		_die()  # direct: regen would refill hp before the next death check
 	if dead and not shots_taken.has("09-dead"):
 		_snap("09-dead", true)
 
