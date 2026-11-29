@@ -29,6 +29,10 @@ const C_HP := Color("c0392b")
 const C_GOLD := Color("f1c40f")
 const C_FOCUS := Color("ffb347")
 
+const UI_TILE_DIR := "third_party/kenney-ui-pixel-adventure/Tiles/Large tiles/Thick outline/"
+const PANEL_FILES := {"wood": "tile_0014.png", "paper": "tile_0013.png"}
+const PAPER_INK := Color("382214")
+const PANEL_MARGIN := 7
 const VIEW := Vector2(1280, 720)
 
 # --- sprites: read at runtime from the repo's assets/ (two levels above this project) ---
@@ -257,6 +261,7 @@ var traits_taken: Array = [[], []]  # trait indices, by pool (0 = P1, 1 = P2)
 var history: Array = []
 var hurt_flash := 0.0
 
+var panel_styles := {}
 var sheets := {}
 var anim_t := 0.0
 var death_t := 0.0
@@ -305,6 +310,7 @@ func _ready() -> void:
 		seed(7)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_load_sheets()
+	_load_panels()
 	cam = Camera2D.new()
 	add_child(cam)
 	cam.make_current()
@@ -1425,6 +1431,27 @@ func _card_rect(p: int, i: int) -> Rect2:
 	return Rect2(460.0, 196.0 + i * 104.0, 360.0, 92.0)
 
 
+func _load_panels() -> void:
+	var root := ProjectSettings.globalize_path("res://").path_join(ASSET_DIR).path_join(UI_TILE_DIR)
+	for material in PANEL_FILES:
+		var img := Image.load_from_file(root.path_join(PANEL_FILES[material]))
+		var style := StyleBoxTexture.new()
+		style.texture = ImageTexture.create_from_image(img)
+		for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+			style.set_texture_margin(side, PANEL_MARGIN)
+		panel_styles[material] = style
+
+
+func _panel(rect: Rect2, material: String) -> void:
+	ui.draw_set_transform(rect.position, 0.0, Vector2.ONE * PIXEL_SCALE)
+	ui.draw_style_box(panel_styles[material], Rect2(Vector2.ZERO, rect.size / PIXEL_SCALE))
+	ui.draw_set_transform(Vector2.ZERO)
+
+
+func _ink(pos: Vector2, label: String, size: int, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
+	ui.draw_string(font, pos, label, align, width, size, PAPER_INK)
+
+
 func _draw_ui() -> void:
 	if screen != "game":
 		_draw_menu()
@@ -1434,6 +1461,7 @@ func _draw_ui() -> void:
 	if p_hp == 1 and not dead and not picking:
 		var pulse := 0.55 + 0.25 * sin(anim_t * TAU / PULSE_PERIOD)
 		ui.draw_rect(Rect2(Vector2.ONE * EDGE_WIDTH / 2, VIEW - Vector2.ONE * EDGE_WIDTH), Color(C_HP, pulse), false, EDGE_WIDTH)
+	_panel(Rect2(8, 12, maxf(236, 24 + p_max_hp * 22), 86), "wood")
 	for i in p_max_hp:
 		_text(Vector2(20 + i * 22, 42), "♥", 24, C_HP if i < p_hp else C_ENEMY_SHOT_CORE)
 	# dash cooldown
@@ -1459,6 +1487,7 @@ func _draw_ammo() -> void:
 	var w := _wpn()
 	var mag: int = w["mag"]
 	var x0 := 1260.0 - mag * 14.0
+	_panel(Rect2(x0 - 76, 634, 1268 - (x0 - 76), 74), "wood")
 	_text(Vector2(0, 662), w["name"], 16, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, 1260.0)
 	for i in mag:
 		var full := reload_t <= 0.0 and i < ammo
@@ -1493,6 +1522,7 @@ func _draw_crosshair() -> void:
 
 func _draw_menu() -> void:
 	ui.draw_rect(Rect2(0, 0, 1280, 720), Color(0.08, 0.05, 0.04, 0.72))
+	_panel(Rect2(364, 66, 552, 612), "wood")
 	_text(Vector2(0, 150), "더블 액션", 60, C_GOLD, HORIZONTAL_ALIGNMENT_CENTER, 1280.0)
 	var sel := menu_sel
 	var keys: Array = WEAPONS.keys()
@@ -1504,16 +1534,17 @@ func _draw_menu() -> void:
 	for i in _menu_count():
 		var r := _menu_rect(i)
 		var on := i == sel
-		ui.draw_rect(r, Color(0.35, 0.25, 0.08, 0.95) if on else Color(0.16, 0.11, 0.09, 0.95))
-		ui.draw_rect(r, C_GOLD if on else Color(0.85, 0.7, 0.5), false, 4.0 if on else 2.0)
-		_text(r.position + Vector2(0, 40), str(i + 1), 20, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 16.0)
+		_panel(r, "paper")
+		if on:
+			ui.draw_rect(r.grow(-5.0), C_GOLD, false, 3.0)
+		_ink(r.position + Vector2(0, 40), str(i + 1), 20, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 16.0)
 		if screen == "menu":
-			_text(r.position + Vector2(20, 44), MODE_NAMES[i], 30, C_GOLD)
-			_text(r.position + Vector2(20, 80), MODE_DESCS[i], 17)
+			_ink(r.position + Vector2(20, 44), MODE_NAMES[i], 30)
+			_ink(r.position + Vector2(20, 80), MODE_DESCS[i], 17)
 		else:
 			var w: Dictionary = WEAPONS[keys[i]]
-			_text(r.position + Vector2(20, 44), w["name"], 30, C_GOLD)
-			_text(r.position + Vector2(20, 80), "탄창 %d · 연사 %.2f초 · 재장전 %.1f초 · 충전 최대 ×%.1f (%.1f초)" % [w["mag"], w["interval"], w["reload"], w["focus_max_mult"], w["focus_time"]], 16)
+			_ink(r.position + Vector2(20, 44), w["name"], 30)
+			_ink(r.position + Vector2(20, 80), "탄창 %d · 연사 %.2f초 · 재장전 %.1f초 · 충전 최대 ×%.1f (%.1f초)" % [w["mag"], w["interval"], w["reload"], w["focus_max_mult"], w["focus_time"]], 16)
 	var hint := "↑↓ / W·S 고르기 · Enter 또는 숫자키 · 마우스 클릭"
 	if screen == "weapon":
 		hint += " · Esc 뒤로"
@@ -1521,11 +1552,11 @@ func _draw_menu() -> void:
 
 
 func _draw_trait_list(pool: int, rect: Rect2, header: String) -> void:
-	ui.draw_rect(rect, Color(0.1, 0.07, 0.06, 0.8))
+	_panel(rect, "wood")
 	var frame := Color(0.85, 0.7, 0.5, 0.6)
 	if two_player:
 		frame = C_FRAME_MOVE if pool == 0 else C_FRAME_AIM
-	ui.draw_rect(rect, frame, false, 3.0 if two_player else 2.0)
+	ui.draw_rect(rect.grow(-5.0), frame, false, 3.0 if two_player else 2.0)
 	_text(rect.position + Vector2(14, 28), header, 18, C_GOLD)
 	var names := _grouped_traits(pool)
 	if names.is_empty():
@@ -1553,40 +1584,35 @@ func _draw_pick() -> void:
 		for i in count:
 			var r := _card_rect(p, i)
 			var perk: Dictionary = TRAITS[offers[p][i]]
-			var bg := Color(0.16, 0.11, 0.09, 0.95)
+			var material := "paper"
 			var border := Color(0.85, 0.7, 0.5)
 			if two_player:
 				border = C_FRAME_MOVE if p == 0 else C_FRAME_AIM
 			if chosen[p] == i:
 				border = C_GOLD
-				bg = Color(0.35, 0.25, 0.08, 0.95)
+				material = "paper"
 			elif chosen[p] != -1:
-				bg = Color(0.1, 0.08, 0.07, 0.6)
+				material = "wood"
 				border = Color(0.4, 0.35, 0.3)
 			elif (p == 1 or not two_player) and r.has_point(mp):
 				border = Color.WHITE
-			ui.draw_rect(r, bg)
-			ui.draw_rect(r, border, false, 3.0)
+			_panel(r, material)
+			ui.draw_rect(r.grow(-5.0), border, false, 3.0)
 			var key_hint := str(i + 1) if p == 0 else "클릭"
-			_text(r.position + Vector2(16, 38), perk["name"], 24, C_GOLD)
-			_text(r.position + Vector2(16, 72), perk["desc"], 17)
-			_text(r.position + Vector2(0, 38), key_hint, 18, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 14.0)
+			_ink(r.position + Vector2(16, 38), perk["name"], 24)
+			_ink(r.position + Vector2(16, 72), perk["desc"], 16)
+			_ink(r.position + Vector2(0, 38), key_hint, 18, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 14.0)
 			if not two_player:
 				var tag := "이동" if int(perk["pool"]) == 0 else "조준"
-				_text(r.position + Vector2(0, 74), tag, 14, C_GEM if int(perk["pool"]) == 0 else C_FOCUS, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 14.0)
+				_text(r.position + Vector2(0, 38), tag, 14, C_GEM if int(perk["pool"]) == 0 else C_FOCUS, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 52.0)
 		if chosen[p] != -1 and two_player:
 			_text(Vector2(r0.position.x, r0.position.y + 3 * 112 + 10), "선택 완료 — 상대를 기다리는 중", 18, C_GEM)
 
 
 func _draw_dead() -> void:
-	# darken around a clear window so the fallen gunslinger at screen centre stays visible
-	var win := Rect2(500, 250, 280, 200)
-	var shade := Color(0, 0, 0, 0.62)
-	ui.draw_rect(Rect2(0, 0, 1280, win.position.y), shade)
-	ui.draw_rect(Rect2(0, win.end.y, 1280, 720 - win.end.y), shade)
-	ui.draw_rect(Rect2(0, win.position.y, win.position.x, win.size.y), shade)
-	ui.draw_rect(Rect2(win.end.x, win.position.y, 1280 - win.end.x, win.size.y), shade)
-	ui.draw_rect(win, Color(0, 0, 0, 0.12))
+	ui.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0, 0, 0, 0.32))
+	_panel(Rect2(332, 38, 616, 202), "wood")
+	_panel(Rect2(420, 454, 440, 90 + maxi(0, history.size() - 1) * 26), "wood")
 	_text(Vector2(0, 120), "쓰러졌다", 56, C_HP, HORIZONTAL_ALIGNMENT_CENTER, 1280.0)
 	_text(Vector2(0, 175), "생존 %s  ·  레벨 %d  ·  처치 %d" % [_fmt_time(run_time), level, kills], 26, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 1280.0)
 	_text(Vector2(0, 218), "[R] 같은 모드·무기로 다시     [M] 메인 화면", 20, C_GOLD, HORIZONTAL_ALIGNMENT_CENTER, 1280.0)
