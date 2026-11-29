@@ -9,19 +9,36 @@ const C_SAND_DARK := Color("cf955b")
 const C_CACTUS := Color("5b7a3a")
 const C_ROCK := Color("8a6a4f")
 const C_PLAYER := Color("f4e4c1")
-const C_HAT := Color("5a3a22")
-const C_GUN := Color("2a2a2a")
-const C_ENEMY := Color("2b1d2e")
-const C_FAST := Color("7a1f2b")
 const C_BULLET := Color("fff2a8")
 const C_GEM := Color("5fd3c8")
 const C_HP := Color("c0392b")
 const C_GOLD := Color("f1c40f")
 const C_FOCUS := Color("ffb347")
-const C_DYNAMITE := Color("b03a2e")
-const C_BLAST := Color("ff9a3c")
 
 const VIEW := Vector2(1280, 720)
+
+# --- sprites: read at runtime from the repo's assets/ (two levels above this project) ---
+const PIXEL_SCALE := 2                 # integer pixel scale for all sprites and VFX (reference res 640x360)
+const ASSET_DIR := "../../assets"      # relative to res:// on disk; prototype is never exported
+const FEET_OFFSET := 9.0               # sprite px from the collision centre (p_pos / enemy pos) down to the feet pivot
+const GUN_Y := -11.0                   # sprite px above the feet where the gun pivot sits
+const SHOOT_ANIM_TIME := 0.25          # s the gun shows its shoot_* frames after a shot
+const DIRS8 = ["e", "se", "s", "sw", "w", "nw", "n", "ne"]
+const GUN_BEHIND_DIRS = ["n", "ne", "nw"]
+const SHEETS = {
+	"player-body": "characters/player/player-body.json",
+	"player-gun": "characters/player/player-gun.json",
+	"enemy-raider": "characters/enemy/enemy-raider.json",
+	"knife-slash": "vfx/move/knife-slash.json",
+	"dynamite-trail": "vfx/move/dynamite-trail.json",
+	"dynamite-explosion": "vfx/move/dynamite-explosion.json",
+	"dash-dust": "vfx/move/dash-dust.json",
+	"reload-indicator": "vfx/aim/reload-indicator.json",
+	"aim-charge": "vfx/aim/aim-charge.json",
+	"aim-charge-max": "vfx/aim/aim-charge-max.json",
+}
+const AIM_CHARGE_LAST_FRAME := 29      # aim-charge frame 30 is blank: hold 29, then switch to aim-charge-max
+const RELOAD_LAST_FRAME := 22          # reload-indicator 23-24 fade out / blank
 const TILE := 64.0
 const CELL := 40.0
 const PLAYER_R := 12.0
@@ -159,7 +176,12 @@ var pending_levels := 0
 var traits_taken: Array = [[], []]  # trait indices, by pool (0 = P1, 1 = P2)
 var history: Array = []
 var hurt_flash := 0.0
-var muzzle := 0.0
+
+var sheets := {}
+var anim_t := 0.0
+var death_t := 0.0
+var gun_shoot_t := 10.0
+var moving := false
 
 var cam: Camera2D
 var ui: Node2D
@@ -182,12 +204,15 @@ func _ready() -> void:
 			shot_dir = a.substr(11)
 	if autotest:
 		seed(7)
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_load_sheets()
 	cam = Camera2D.new()
 	add_child(cam)
 	cam.make_current()
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	ui = Node2D.new()
+	ui.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	layer.add_child(ui)
 	ui.draw.connect(_draw_ui)
 	reset_run()
@@ -233,6 +258,8 @@ func reset_run() -> void:
 	gems = []
 	dynamites = []
 	fx = []
+	death_t = 0.0
+	gun_shoot_t = 10.0
 	spawn_cd = 0.5
 	dead = false
 	picking = false
@@ -243,6 +270,8 @@ func reset_run() -> void:
 
 func _process(delta: float) -> void:
 	delta = minf(delta, 0.05)
+	if dead:
+		death_t += delta
 	if not dead and not picking:
 		_simulate(delta)
 	else:
@@ -263,8 +292,9 @@ func _process(delta: float) -> void:
 
 func _simulate(delta: float) -> void:
 	run_time += delta
+	anim_t += delta
+	gun_shoot_t += delta
 	hurt_flash = maxf(0.0, hurt_flash - delta)
-	muzzle = maxf(0.0, muzzle - delta)
 	_update_body(delta)
 	_update_gun(delta)
 	_update_p1_attacks(delta)
@@ -277,8 +307,8 @@ func _simulate(delta: float) -> void:
 	_collect_dead()
 	_update_gems(delta)
 	for f in fx:
-		f["t"] -= delta
-	fx = fx.filter(func(x): return x["t"] > 0.0)
+		f["age"] += delta
+	fx = fx.filter(func(x): return x["age"] < _fx_len(x))
 	if autotest and p_hp <= 0.0 and run_time < BOT_FORCED_DEATH_SEC:
 		# the bot must reach every evidence shot; log the would-be death and keep it alive
 		if not bot_near_death_logged:
@@ -424,7 +454,8 @@ func _input(event: InputEvent) -> void:
 
 func _update_body(delta: float) -> void:
 	var mv := _read_move()
-	if mv.length() > 0.1:
+	moving = mv.length() > 0.1
+	if moving:
 		last_move = mv.normalized()
 	dash_cd = maxf(0.0, dash_cd - delta)
 	invuln = maxf(0.0, invuln - delta)
@@ -443,7 +474,7 @@ func _try_dash() -> void:
 	dash_t = DASH_TIME
 	dash_cd = dash_cd_max
 	invuln = DASH_IFRAME
-	fx.append({"kind": "dust", "pos": p_pos, "t": 0.3, "max": 0.3})
+	fx.append({"sheet": "dash-dust", "pos": _feet(p_pos), "rot": dash_dir.angle(), "age": 0.0})
 
 
 func _update_p1_attacks(delta: float) -> void:
@@ -455,14 +486,20 @@ func _update_p1_attacks(delta: float) -> void:
 			var dmg: float = BLADE["damage"] + BLADE["dmg_per_lv"] * extra
 			var reach2 := (r + ENEMY_R) * (r + ENEMY_R)
 			var hit := false
+			var aim_at := last_move
+			var best := INF
 			for e in enemies:
-				if e["hp"] > 0.0 and p_pos.distance_squared_to(e["pos"]) < reach2:
+				var d2 := p_pos.distance_squared_to(e["pos"])
+				if e["hp"] > 0.0 and d2 < reach2:
 					e["hp"] -= dmg
 					e["flash"] = 0.08
 					hit = true
+					if d2 < best:
+						best = d2
+						aim_at = e["pos"] - p_pos
 			if hit:
 				blade_cd = float(BLADE["interval"]) * pow(float(BLADE["interval_mult_per_lv"]), extra)
-				fx.append({"kind": "slash", "pos": p_pos, "r": r, "t": 0.18, "max": 0.18, "ang": last_move.angle()})
+				fx.append({"sheet": "knife-slash", "pos": p_pos, "rot": aim_at.angle(), "age": 0.0})
 	if dyn_lv > 0:
 		dyn_cd -= delta
 		if dyn_cd <= 0.0:
@@ -495,7 +532,7 @@ func _update_dynamite(delta: float) -> void:
 			if at.distance_squared_to(e["pos"]) < reach2:
 				e["hp"] -= dmg
 				e["flash"] = 0.08
-		fx.append({"kind": "boom", "pos": at, "r": radius, "t": 0.3, "max": 0.3})
+		fx.append({"sheet": "dynamite-explosion", "pos": at, "rot": 0.0, "age": 0.0})
 	dynamites = keep
 
 
@@ -553,7 +590,7 @@ func _log(msg: String) -> void:
 
 func _shoot() -> void:
 	var w := _wpn()
-	muzzle = 0.06
+	gun_shoot_t = 0.0
 	var spread: float = w["spread"]
 	var dmg: float = float(w["damage"]) * damage_mult * _focus_mult()
 	var spd: float = float(w["bullet_speed"]) * bullet_speed_mult
@@ -630,7 +667,9 @@ func _update_enemies(delta: float) -> void:
 			epos = p_pos - to_p.normalized() * SPAWN_RADIUS
 		e["pos"] = epos
 		e["flash"] = maxf(0.0, float(e["flash"]) - delta)
-		if dist < ENEMY_R + PLAYER_R:
+		e["dir"] = _dir8(to_p)
+		e["touch"] = dist < ENEMY_R + PLAYER_R
+		if e["touch"]:
 			touching += 1
 	if touching > 0 and invuln <= 0.0:
 		p_hp -= _contact_dps() * mini(touching, CONTACT_MAX_TOUCHING) * delta
@@ -661,6 +700,7 @@ func _collect_dead() -> void:
 	for e in enemies:
 		if e["hp"] <= 0.0:
 			gems.append({"pos": e["pos"], "pull": false})
+			fx.append({"sheet": "enemy-raider", "tag": "death", "pos": _feet(e["pos"]), "rot": 0.0, "age": 0.0})
 			kills += 1
 		else:
 			keep.append(e)
@@ -829,42 +869,43 @@ func _draw() -> void:
 	for g in gems:
 		var gp: Vector2 = g["pos"]
 		draw_colored_polygon(PackedVector2Array([gp + Vector2(0, -8), gp + Vector2(6, 0), gp + Vector2(0, 8), gp + Vector2(-6, 0)]), C_GEM)
+	var raider: Dictionary = sheets.get("enemy-raider", {})
+	for f in fx:
+		if f.has("tag"):  # enemy death frames lie under the living
+			_blit(self, raider, _tag_frame(raider, f["tag"], f["age"], false), f["pos"], f["rot"])
 	for e in enemies:
-		var ep: Vector2 = e["pos"]
-		var col: Color = C_FAST if e["fast"] else C_ENEMY
+		var tag := "walk_" + str(e.get("dir", "s"))
 		if e["flash"] > 0.0:
-			col = Color.WHITE
-		draw_rect(Rect2(ep + Vector2(-9, -10), Vector2(18, 22)), col)
-		draw_rect(Rect2(ep + Vector2(-12, -14), Vector2(24, 4)), col)
-		draw_rect(Rect2(ep + Vector2(-6, -20), Vector2(12, 7)), col)
+			tag = "hurt"
+		elif e.get("touch", false):
+			tag = "attack"
+		var tint := Color(1.0, 0.62, 0.62) if e["fast"] else Color.WHITE
+		_blit(self, raider, _tag_frame(raider, tag, anim_t + int(e["id"]) * 0.137), _feet(e["pos"]), 0.0, tint)
+	for f in fx:
+		var sh: Dictionary = sheets.get(f["sheet"], {})
+		if f.has("tag") or sh.is_empty():
+			continue
+		var fr := mini(sh["frames"].size() - 1, int(f["age"] * float(sh["fps"])))
+		_blit(self, sh, fr, f["pos"], f["rot"])
 	var flight: float = DYNAMITE["flight"]
+	var trail: Dictionary = sheets.get("dynamite-trail", {})
 	for d in dynamites:
 		var k: float = d["t"] / flight
-		var from: Vector2 = d["from"]
-		var dp := from.lerp(d["to"], k) + Vector2(0, -sin(k * PI) * 50.0)
-		draw_set_transform(dp, k * TAU * 2.0)
-		draw_rect(Rect2(-3, -8, 6, 16), C_DYNAMITE)
-		draw_rect(Rect2(-1, -12, 2, 4), C_GOLD)
-		draw_set_transform(Vector2.ZERO)
-	for f in fx:
-		var a: float = f["t"] / f["max"]
-		var fp: Vector2 = f["pos"]
-		match f["kind"]:
-			"slash":
-				var ang: float = f["ang"]
-				draw_arc(fp, f["r"], ang - 1.2 + (1.0 - a) * 2.4, ang + 1.2 + (1.0 - a) * 2.4, 24, Color(1, 1, 1, a), 5.0)
-				draw_arc(fp, f["r"], 0.0, TAU, 48, Color(1, 1, 1, a * 0.3), 2.0)
-			"boom":
-				draw_circle(fp, f["r"] * (1.2 - a * 0.4), Color(C_BLAST, a * 0.6))
-				draw_arc(fp, f["r"], 0.0, TAU, 40, Color(1, 0.9, 0.6, a), 3.0)
-			"dust":
-				draw_circle(fp, 10.0 + (1.0 - a) * 14.0, Color(0.55, 0.42, 0.3, a * 0.6))
+		var dp := _dyn_pos(d, k)
+		var ahead := _dyn_pos(d, minf(1.0, k + 0.05))
+		var rot := (ahead - dp).angle()
+		_blit(self, trail, _tag_frame(trail, "dynamite-trail", d["t"]), dp, rot)
 	for b in bullets:
 		var bp: Vector2 = b["pos"]
 		var bv: Vector2 = b["vel"]
-		var fr: float = b["focus"]
-		draw_line(bp - bv.normalized() * (8.0 + fr * 8.0), bp, C_BULLET.lerp(C_FOCUS, fr), 3.0 + fr * 3.0)
+		var fr2: float = b["focus"]
+		draw_line(bp - bv.normalized() * (8.0 + fr2 * 8.0), bp, C_BULLET.lerp(C_FOCUS, fr2), 3.0 + fr2 * 3.0)
 	_draw_player()
+
+
+func _dyn_pos(d: Dictionary, k: float) -> Vector2:
+	var from: Vector2 = d["from"]
+	return from.lerp(d["to"], k) + Vector2(0, -sin(k * PI) * 50.0)
 
 
 func _draw_cactus(base: Vector2) -> void:
@@ -876,26 +917,102 @@ func _draw_cactus(base: Vector2) -> void:
 
 
 func _draw_player() -> void:
+	var body: Dictionary = sheets.get("player-body", {})
+	var gun: Dictionary = sheets.get("player-gun", {})
+	var feet := _feet(p_pos)
+	var bdir := _dir8(last_move)
+	var btag := ("walk_" if moving else "idle_") + bdir
+	var bframe := _tag_frame(body, btag, anim_t)
+	if dead:
+		bframe = _tag_frame(body, "death", death_t, false)
+	elif hurt_flash > 0.0:
+		bframe = _tag_frame(body, "hurt", anim_t)
 	if dash_t > 0.0:
 		for i in 3:
-			var ghost := p_pos - dash_dir * (i + 1) * 14.0
-			draw_rect(Rect2(ghost + Vector2(-9, -10), Vector2(18, 24)), Color(C_PLAYER, 0.35 - i * 0.1))
-	var body := C_PLAYER
-	if hurt_flash > 0.0:
-		body = Color("ff8a7a")
-	if invuln > 0.0:
-		body = Color(body, 0.55)
-	draw_rect(Rect2(p_pos + Vector2(-9, -10), Vector2(18, 24)), body)
-	draw_rect(Rect2(p_pos + Vector2(-14, -14), Vector2(28, 5)), C_HAT)
-	draw_rect(Rect2(p_pos + Vector2(-7, -21), Vector2(14, 8)), C_HAT)
-	var tip := p_pos + aim_dir * 24.0
-	if focus_t > 0.0:
+			_blit(self, body, bframe, feet - dash_dir * (i + 1) * 14.0, 0.0, Color(1, 1, 1, 0.35 - i * 0.1))
+	var col := Color(1, 1, 1, 0.6) if invuln > 0.0 and not dead else Color.WHITE
+	var gdir := _dir8(aim_dir)
+	var gpos := feet + Vector2(0, GUN_Y * PIXEL_SCALE)
+	var gtag := ("shoot_" if gun_shoot_t < SHOOT_ANIM_TIME else "aim_") + gdir
+	var gframe := _tag_frame(gun, gtag, gun_shoot_t, false)
+	var behind := GUN_BEHIND_DIRS.has(gdir)
+	if not dead and behind:
+		_blit(self, gun, gframe, gpos, 0.0, col)
+	_blit(self, body, bframe, feet, 0.0, col)
+	if not dead and not behind:
+		_blit(self, gun, gframe, gpos, 0.0, col)
+	if focus_t > 0.0 and not dead:
 		var fr := _focus_ratio()
+		var tip := gpos + aim_dir * 12.0 * PIXEL_SCALE
 		draw_line(tip, tip + aim_dir * 320.0, Color(C_FOCUS, 0.2 + 0.5 * fr), 1.0 + fr)
-	draw_line(p_pos + aim_dir * 6.0, tip, C_GUN, 5.0)
-	if muzzle > 0.0:
-		var side := aim_dir.orthogonal() * 5.0
-		draw_colored_polygon(PackedVector2Array([tip + side, tip + aim_dir * 14.0, tip - side]), C_GOLD)
+
+
+# ---------------- sprites ----------------
+
+func _feet(center: Vector2) -> Vector2:
+	return center + Vector2(0, FEET_OFFSET * PIXEL_SCALE)
+
+
+func _dir8(v: Vector2) -> String:
+	return DIRS8[posmod(roundi(v.angle() / (PI / 4.0)), 8)]
+
+
+## Loads every SHEETS entry (pixelfx JSON + PNG) from the repo assets folder into `sheets`.
+func _load_sheets() -> void:
+	var root := ProjectSettings.globalize_path("res://").path_join(ASSET_DIR).simplify_path()
+	for key in SHEETS:
+		var path: String = root.path_join(SHEETS[key])
+		var txt := FileAccess.get_file_as_string(path)
+		if txt == "":
+			push_error("asset missing: " + path)
+			continue
+		var d: Dictionary = JSON.parse_string(txt)
+		var meta: Dictionary = d["meta"]
+		var px: Dictionary = meta["pixelfx"]
+		var img := Image.load_from_file(path.get_base_dir().path_join(meta["image"]))
+		var frames: Array = []
+		for f in d["frames"]:
+			var r: Dictionary = f["frame"]
+			frames.append(Rect2(r["x"], r["y"], r["w"], r["h"]))
+		var tags := {}
+		for t in meta.get("frameTags", []):
+			tags[t["name"]] = [int(t["from"]), int(t["to"])]
+		sheets[key] = {"tex": ImageTexture.create_from_image(img), "frames": frames,
+			"pivot": Vector2(px["pivot"][0], px["pivot"][1]), "fps": float(px["fps"]),
+			"loop": bool(px["loop"]), "tags": tags}
+
+
+## Frame index for `tag` after `t` seconds at the sheet's fps (loops unless `loop` is false).
+func _tag_frame(sh: Dictionary, tag: String, t: float, loop := true) -> int:
+	if sh.is_empty() or not sh["tags"].has(tag):
+		return 0
+	var r: Array = sh["tags"][tag]
+	var n: int = r[1] - r[0] + 1
+	var i := int(t * float(sh["fps"]))
+	var first: int = r[0]
+	return first + (posmod(i, n) if loop else mini(i, n - 1))
+
+
+func _fx_len(f: Dictionary) -> float:
+	var sh: Dictionary = sheets.get(f["sheet"], {})
+	if sh.is_empty():
+		return 0.0
+	var n: int = sh["frames"].size()
+	if f.has("tag") and sh["tags"].has(f["tag"]):
+		var r: Array = sh["tags"][f["tag"]]
+		n = r[1] - r[0] + 1
+	return n / float(sh["fps"])
+
+
+## Draws one frame with its pivot at `pos`, rotated by `rot`, at PIXEL_SCALE.
+func _blit(ci: CanvasItem, sh: Dictionary, frame: int, pos: Vector2, rot := 0.0, col := Color.WHITE) -> void:
+	if sh.is_empty():
+		return
+	var region: Rect2 = sh["frames"][clampi(frame, 0, sh["frames"].size() - 1)]
+	var pivot: Vector2 = sh["pivot"]
+	ci.draw_set_transform(pos, rot, Vector2(PIXEL_SCALE, PIXEL_SCALE))
+	ci.draw_texture_rect_region(sh["tex"], Rect2(-pivot, region.size), region, col)
+	ci.draw_set_transform(Vector2.ZERO)
 
 
 # ---------------- drawing: UI ----------------
@@ -958,23 +1075,22 @@ func _draw_ammo() -> void:
 
 func _draw_crosshair() -> void:
 	var c := crosshair
-	var fr := _focus_ratio()
-	var gap := lerpf(12.0, 5.0, fr)
-	var col := Color.WHITE.lerp(C_FOCUS, fr)
-	for d in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
-		ui.draw_line(c + d * gap, c + d * (gap + 9.0), Color(0, 0, 0, 0.8), 4.0)
-		ui.draw_line(c + d * gap, c + d * (gap + 9.0), col, 2.0)
 	if reload_t > 0.0:
 		var k := 1.0 - reload_t / reload_len
-		ui.draw_arc(c, 26.0, -PI / 2.0, -PI / 2.0 + TAU, 40, Color(0, 0, 0, 0.4), 4.0)
-		ui.draw_arc(c, 26.0, -PI / 2.0, -PI / 2.0 + TAU * k, 40, Color.WHITE, 3.0)
-		_text(c + Vector2(-30, 46), "재장전", 14)
+		var rl: Dictionary = sheets.get("reload-indicator", {})
+		_blit(ui, rl, mini(RELOAD_LAST_FRAME, int(k * (RELOAD_LAST_FRAME + 1))), c)
+		_text(c + Vector2(-24, 64), "재장전", 14)
+		return
+	var fr := _focus_ratio()
+	if fr >= 1.0:
+		var mx: Dictionary = sheets.get("aim-charge-max", {})
+		_blit(ui, mx, _tag_frame(mx, "aim-charge-max", anim_t), c)
 	else:
-		_text(c + Vector2(14, 26), str(ammo), 14, Color(1, 1, 1, 0.9))
-		if focus_t > 0.0:
-			ui.draw_arc(c, 24.0, -PI / 2.0, -PI / 2.0 + TAU, 40, Color(0, 0, 0, 0.4), 4.0)
-			ui.draw_arc(c, 24.0, -PI / 2.0, -PI / 2.0 + TAU * fr, 40, C_FOCUS, 3.0 + fr * 2.0)
-			_text(c + Vector2(28, -16), "×%.2f" % _focus_mult(), 15, C_FOCUS)
+		var ac: Dictionary = sheets.get("aim-charge", {})
+		_blit(ui, ac, mini(AIM_CHARGE_LAST_FRAME, int(fr * (AIM_CHARGE_LAST_FRAME + 1))), c)
+	_text(c + Vector2(30, 44), str(ammo), 14, Color(1, 1, 1, 0.9))
+	if focus_t > 0.0:
+		_text(c + Vector2(40, -30), "×%.2f" % _focus_mult(), 15, C_FOCUS)
 
 
 func _draw_trait_list(pool: int, rect: Rect2, header: String) -> void:
@@ -1074,7 +1190,8 @@ func _bot_wants_dash() -> bool:
 func _bot_gun(factor: float, delta: float) -> Dictionary:
 	var t := _nearest_enemy()
 	if t >= 0:
-		crosshair = crosshair.move_toward(_to_screen(enemies[t]["pos"]), BOT_AIM_SPEED * factor * delta)
+		var target := _to_screen(enemies[t]["pos"]).clamp(Vector2(80, 80), VIEW - Vector2(80, 110))  # keep crosshair VFX on screen for evidence
+		crosshair = crosshair.move_toward(target, BOT_AIM_SPEED * factor * delta)
 	var m := _to_world(crosshair) - p_pos
 	if m.length() > 4.0:
 		aim_dir = m.normalized()
@@ -1095,6 +1212,15 @@ func _bot_choice(p: int) -> int:
 		if score < best_score:
 			best_score = score
 			best = i
+	return best
+
+
+## Oldest age of a live fx using `sheet`, or -1 when none is playing.
+func _fx_age(sheet: String) -> float:
+	var best := -1.0
+	for f in fx:
+		if f["sheet"] == sheet:
+			best = maxf(best, f["age"])
 	return best
 
 
@@ -1137,19 +1263,19 @@ func _autotest_tick() -> void:
 			_snap("04-reload")
 		if _focus_ratio() >= 1.0 and not shots_taken.has("05-focus"):
 			_snap("05-focus")
-		if dash_t > 0.0 and not shots_taken.has("06-dash"):
+		if not shots_taken.has("06-dash") and _fx_age("dash-dust") >= 0.09:
 			_snap("06-dash")
-		if (blade_lv > 0 or dyn_lv > 0) and not shots_taken.has("07-p1-attacks"):
-			var kinds := {}
-			for f in fx:
-				kinds[f["kind"]] = true
-			if kinds.has("boom") or (dyn_lv == 0 and kinds.has("slash")):
-				_snap("07-p1-attacks")
+		if not shots_taken.has("07a-explosion") and _fx_age("dynamite-explosion") >= 0.12:
+			_snap("07a-explosion")
+		if not shots_taken.has("07b-dynamite-trail") and dynamites.size() > 0 and float(dynamites[0]["t"]) > 0.2:
+			_snap("07b-dynamite-trail")
+		if not shots_taken.has("07c-knife-slash") and _fx_age("knife-slash") >= 0.06:
+			_snap("07c-knife-slash")
 	if run_time >= 30.0 and not shots_taken.has("08-mid"):
 		_snap("08-mid")
 	if run_time >= BOT_FORCED_DEATH_SEC and not dead and not picking:
 		_die()  # direct: regen would refill hp before the next death check
-	if dead and not shots_taken.has("09-dead"):
+	if dead and death_t > 0.6 and not shots_taken.has("09-dead"):
 		_snap("09-dead", true)
 
 
