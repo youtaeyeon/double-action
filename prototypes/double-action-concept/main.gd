@@ -35,9 +35,13 @@ const VIEW := Vector2(1280, 720)
 const PIXEL_SCALE := 2                 # integer pixel scale for all sprites and VFX (reference res 640x360)
 const ASSET_DIR := "../../assets"      # relative to res:// on disk; prototype is never exported
 const FEET_OFFSET := 9.0               # sprite px from the collision centre (p_pos / enemy pos) down to the feet pivot
-const GUN_Y := -11.0                   # sprite px above the feet where the gun pivot sits
+const COLT_PATH := "third_party/ma9ici4n-firearms/ColtSingleActionArmy.png"
+const COLT_GRIP := Vector2(10, 18)
+const COLT_MUZZLE := Vector2(23, 14)
+const RECOIL_PIXELS := 1.5
+const RECOIL_TIME := 0.10
+const FLASH_TIME := 0.055
 const DIRS8 = ["e", "se", "s", "sw", "w", "nw", "n", "ne"]
-const GUN_BEHIND_DIRS = ["n", "ne", "nw"]
 const SNIPER_SHEET := "characters/enemy/enemy-sniper-chibi.json"
 const BOMBER_SHEET := "characters/enemy/enemy-bomber-chibi.json"
 const CHARGER_SHEET := "characters/enemy/enemy-charger-chibi.json"
@@ -73,7 +77,10 @@ const PULSE_PERIOD := 0.85
 const EDGE_WIDTH := 12.0
 const REGEN_INTERVAL := 18.0
 const CHARACTERS := {
-	"chibi_b": {"name": "치비 B", "body": "characters/player/player-body-chibi-b.json", "gun": "characters/player/player-gun-chibi-b.json"},
+	"raccoon": {"name": "너구리", "body": "characters/player/animal-raccoon-body.json"},
+	"fox": {"name": "사막여우", "body": "characters/player/animal-fox-body.json"},
+	"squirrel": {"name": "다람쥐", "body": "characters/player/animal-squirrel-body.json"},
+	"hamster": {"name": "햄스터", "body": "characters/player/animal-hamster-body.json"},
 }
 const GROUND := ["sand_01", "sand_02", "sand_03", "cracked_earth", "wagon_tracks"]
 const PROPS := ["cactus_large", "cactus_small", "rock_large", "rock_small", "dry_bush", "wood_fence", "cow_skull", "wood_crate", "wood_barrel"]
@@ -266,7 +273,9 @@ var hurt_flash := 0.0
 var panel_styles := {}
 var terrain := {}
 var character_sel := 0
-var selected_character := "chibi_b"
+var selected_character := "raccoon"
+var body_layer := Node2D.new()
+var colt := Sprite2D.new()
 var sheets := {}
 var anim_t := 0.0
 var death_t := 0.0
@@ -309,6 +318,9 @@ func _ready() -> void:
 			two_player = true
 		elif a == "--skip-menu":
 			skip_menu = true
+		elif a.begins_with("--character=") and CHARACTERS.has(a.substr(12)):
+			selected_character = a.substr(12)
+			character_sel = CHARACTERS.keys().find(selected_character)
 		elif a.begins_with("--shot-dir="):
 			shot_dir = a.substr(11)
 	if autotest:
@@ -317,6 +329,16 @@ func _ready() -> void:
 	_load_sheets()
 	_load_terrain()
 	_load_panels()
+	var colt_path := ProjectSettings.globalize_path("res://").path_join(ASSET_DIR).path_join(COLT_PATH)
+	colt.texture = ImageTexture.create_from_image(Image.load_from_file(colt_path))
+	colt.centered = false
+	colt.scale = Vector2.ONE * PIXEL_SCALE
+	colt.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	add_child(colt)
+	colt.draw.connect(_draw_muzzle_flash)
+	body_layer.z_index = 2
+	add_child(body_layer)
+	body_layer.draw.connect(_draw_player)
 	cam = Camera2D.new()
 	add_child(cam)
 	cam.make_current()
@@ -398,11 +420,14 @@ func reset_run() -> void:
 
 func _process(delta: float) -> void:
 	delta = minf(delta, 0.05)
+	body_layer.visible = screen == "game"
+	colt.visible = body_layer.visible and not dead
 	if screen != "game":
 		if Input.mouse_mode != Input.MOUSE_MODE_VISIBLE:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		menu_timer += delta
 		if autotest:
-			_autotest_menu(delta)
+			_autotest_menu()
 		queue_redraw()
 		ui.queue_redraw()
 		return
@@ -424,6 +449,8 @@ func _process(delta: float) -> void:
 		Input.mouse_mode = want
 	if autotest:
 		_autotest_tick()
+	_update_colt()
+	body_layer.queue_redraw()
 	cam.position = p_pos
 	cam.offset = Vector2(sin(anim_t * SHAKE_RATE.x), cos(anim_t * SHAKE_RATE.y)) * SHAKE_PX * hurt_flash / SHAKE_TIME
 	queue_redraw()
@@ -864,6 +891,7 @@ func _log(msg: String) -> void:
 func _shoot(mult: float, fr: float) -> void:
 	var w := _wpn()
 	gun_shoot_t = 0.0
+	var muzzle := _muzzle_position()
 	var spread: float = w["spread"]
 	var dmg: float = float(w["damage"]) * damage_mult * mult
 	var spd: float = float(w["bullet_speed"]) * bullet_speed_mult
@@ -871,7 +899,7 @@ func _shoot(mult: float, fr: float) -> void:
 	for i in shots:
 		var ang := aim_dir.angle() + (i - (shots - 1) / 2.0) * spread
 		var d := Vector2.from_angle(ang)
-		bullets.append({"pos": p_pos + d * 22.0, "vel": d * spd, "life": life, "hit": [], "dmg": dmg, "focus": fr})
+		bullets.append({"pos": muzzle, "vel": d * spd, "life": life, "hit": [], "dmg": dmg, "focus": fr})
 
 
 # ---------------- simulation: world ----------------
@@ -1281,7 +1309,6 @@ func _draw() -> void:
 		var bv: Vector2 = b["vel"]
 		var fr2: float = b["focus"]
 		draw_line(bp - bv.normalized() * (8.0 + fr2 * 8.0), bp, C_BULLET.lerp(C_FOCUS, fr2), 3.0 + fr2 * 3.0)
-	_draw_player()
 
 
 func _draw_enemy_warning(e: Dictionary, age: float) -> void:
@@ -1349,7 +1376,6 @@ func _draw_terrain() -> void:
 
 func _draw_player() -> void:
 	var body: Dictionary = sheets[selected_character + "/body"]
-	var gun: Dictionary = sheets[selected_character + "/gun"]
 	var feet := _feet(p_pos)
 	var bdir := _dir8(last_move)
 	var btag := ("walk_" if moving else "idle_") + bdir
@@ -1360,22 +1386,51 @@ func _draw_player() -> void:
 		bframe = _tag_frame(body, "hurt", anim_t)
 	if dash_t > 0.0:
 		for i in 3:
-			_blit(self, body, bframe, feet - dash_dir * (i + 1) * 14.0, 0.0, Color(1, 1, 1, 0.35 - i * 0.1))
-	var col := Color(1, 1, 1, 0.32) if invuln > 0.0 and fmod(invuln, BLINK_PERIOD) < BLINK_PERIOD * 0.5 and not dead else Color.WHITE
-	var gdir := _dir8(aim_dir)
-	var gpos := feet + Vector2(0, GUN_Y * PIXEL_SCALE)
-	var gtag := ("shoot_" if gun_shoot_t < float(gun["tag_lengths"]["shoot_" + gdir]) else "aim_") + gdir
-	var gframe := _tag_frame(gun, gtag, gun_shoot_t, false)
-	var behind := GUN_BEHIND_DIRS.has(gdir)
-	if not dead and behind:
-		_blit(self, gun, gframe, gpos, 0.0, col)
-	_blit(self, body, bframe, feet, 0.0, col)
-	if not dead and not behind:
-		_blit(self, gun, gframe, gpos, 0.0, col)
+			_blit(body_layer, body, bframe, feet - dash_dir * (i + 1) * 14.0, 0.0, Color(1, 1, 1, 0.35 - i * 0.1))
+	_blit(body_layer, body, bframe, feet, 0.0, colt.modulate if not dead else Color.WHITE)
 	if focus_t > 0.0 and not dead:
 		var fr := _focus_ratio()
-		var tip := gpos + aim_dir * 12.0 * PIXEL_SCALE
-		draw_line(tip, tip + aim_dir * 320.0, Color(C_FOCUS, 0.2 + 0.5 * fr), 1.0 + fr)
+		var tip := _muzzle_position()
+		body_layer.draw_line(tip, tip + aim_dir * 320.0, Color(C_FOCUS, 0.2 + 0.5 * fr), 1.0 + fr)
+
+
+func _grip_position() -> Vector2:
+	var body: Dictionary = sheets[selected_character + "/body"]
+	var hand: Array = body["hand"][_dir8(last_move)]
+	var recoil := RECOIL_PIXELS * maxf(0.0, 1.0 - gun_shoot_t / RECOIL_TIME)
+	return _feet(p_pos) + (Vector2(hand[0], hand[1]) - Vector2(body["pivot"]) - aim_dir * recoil) * PIXEL_SCALE
+
+
+func _local_muzzle() -> Vector2:
+	var delta_px := COLT_MUZZLE - COLT_GRIP
+	if aim_dir.x < 0.0:
+		delta_px.y = -delta_px.y
+	return delta_px
+
+
+func _muzzle_position() -> Vector2:
+	return _grip_position() + _local_muzzle().rotated(aim_dir.angle()) * PIXEL_SCALE
+
+
+func _update_colt() -> void:
+	var body: Dictionary = sheets[selected_character + "/body"]
+	colt.visible = not dead
+	colt.position = _grip_position()
+	colt.rotation = aim_dir.angle()
+	colt.flip_v = aim_dir.x < 0.0
+	colt.offset = -COLT_GRIP
+	if colt.flip_v:
+		colt.offset.y = COLT_GRIP.y - colt.texture.get_height()
+	colt.z_index = 1 if _dir8(aim_dir) in body["behind"] else 3
+	colt.modulate = Color(1, 1, 1, 0.32) if invuln > 0.0 and fmod(invuln, BLINK_PERIOD) < BLINK_PERIOD * 0.5 else Color.WHITE
+	colt.queue_redraw()
+
+
+func _draw_muzzle_flash() -> void:
+	if gun_shoot_t < FLASH_TIME:
+		var tip := _local_muzzle()
+		colt.draw_rect(Rect2(tip + Vector2(0, -1), Vector2(5, 3)), C_FRAME_AIM)
+		colt.draw_rect(Rect2(tip, Vector2(7, 1)), Color("FFF6B0"))
 
 
 # ---------------- sprites ----------------
@@ -1393,8 +1448,7 @@ func _load_sheets() -> void:
 	var root := ProjectSettings.globalize_path("res://").path_join(ASSET_DIR).simplify_path()
 	var paths := SHEETS.duplicate()
 	for id in CHARACTERS:
-		for part in ["body", "gun"]:
-			paths[id + "/" + part] = CHARACTERS[id][part]
+		paths[id + "/body"] = CHARACTERS[id]["body"]
 	for key in paths:
 		var path: String = root.path_join(paths[key])
 		var txt := FileAccess.get_file_as_string(path)
@@ -1415,12 +1469,16 @@ func _load_sheets() -> void:
 		var tags := {}
 		for t in meta.get("frameTags", []):
 			tags[t["name"]] = [int(t["from"]), int(t["to"])]
+			var rate := float(px.get(str(t["name"]).get_slice("_", 0) + "Fps", 0))
 			var length := 0.0
 			for i in range(int(t["from"]), int(t["to"]) + 1):
+				if rate > 0.0:
+					durations[i] = 1.0 / rate
 				length += durations[i]
 			tag_lengths[t["name"]] = length
 		sheets[key] = {"tex": ImageTexture.create_from_image(img), "frames": frames,
 			"pivot": Vector2(px["pivot"][0], px["pivot"][1]), "fps": float(px["fps"]),
+			"hand": px.get("hand", {}), "behind": px.get("gunBehindAimDirs", []),
 			"loop": bool(px["loop"]), "tags": tags, "durations": durations, "tag_lengths": tag_lengths}
 
 
@@ -1595,7 +1653,8 @@ func _draw_menu() -> void:
 			_ink(r.position + Vector2(96, 52), CHARACTERS[id]["name"], 28)
 		else:
 			var w: Dictionary = WEAPONS[keys[i]]
-			_ink(r.position + Vector2(20, 44), w["name"], 30)
+			ui.draw_texture_rect(colt.texture, Rect2(r.position + Vector2(12, 0), Vector2(64, 64)), false)
+			_ink(r.position + Vector2(86, 44), w["name"], 30)
 			_ink(r.position + Vector2(20, 80), "탄창 %d · 연사 %.2f초 · 재장전 %.1f초 · 충전 최대 ×%.1f (%.1f초)" % [w["mag"], w["interval"], w["reload"], w["focus_max_mult"], w["focus_time"]], 16)
 	var hint := "↑↓ / W·S 고르기 · Enter 또는 숫자키 · 마우스 클릭"
 	if screen != "menu":
@@ -1754,8 +1813,7 @@ func _bot_key(k: int) -> void:
 
 
 ## Autotest: menu → weapon select via injected keys / clicks, with screenshots.
-func _autotest_menu(delta: float) -> void:
-	menu_timer += delta
+func _autotest_menu() -> void:
 	if screen == "menu":
 		if menu_step == 0 and menu_timer > 0.3:
 			menu_step = 1
@@ -1773,7 +1831,7 @@ func _autotest_menu(delta: float) -> void:
 			_snap("00-character" if screen == "character" else "00b-weapon")
 		elif menu_step == 1 and menu_timer > 1.0:
 			menu_step = 2
-			var c := _menu_rect(0).get_center()
+			var c := _menu_rect(character_sel if screen == "character" else 0).get_center()
 			_bot_button(MOUSE_BUTTON_LEFT, true, c)
 			_bot_button(MOUSE_BUTTON_LEFT, false, c)
 
@@ -1843,6 +1901,11 @@ func _autotest_pick(delta: float) -> void:
 func _autotest_tick() -> void:
 	if screen != "game":
 		return
+	if run_time >= 8.0 and not picking and not dead and invuln <= 0.0 and moving:
+		if not shots_taken.has("animal-split") and last_move.normalized().dot(aim_dir) < 0.25 and _dir8(aim_dir) in ["e", "w", "se", "sw"]:
+			_snap("animal-split")
+		if not shots_taken.has("animal-north") and _dir8(aim_dir) == "n" and last_move.normalized().dot(aim_dir) < 0.0:
+			_snap("animal-north")
 	if run_time >= 8.0 and not shots_taken.has("01-early"):
 		_snap("01-early")
 	if picking and auto_pick_timer > 0.4 and not shots_taken.has("02-levelup"):
