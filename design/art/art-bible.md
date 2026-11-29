@@ -296,6 +296,6 @@ technical limit disagree, record both and the trade-off chosen.
 
 ## 9. Reference Direction
 
-[To be designed] — 3–5 references (games, films, art styles or artists). For
-each: the specific element to take from it, and what to avoid so the result
-does not read as a copy.
+- **Kill The Crows (5minlab)** — 실수 한 번이 치명적인 긴장감, 적마다 다른 공격 예고, 대시 회피, 시간이 흐르며 강해지는 적을 참고한다. 다크 판타지 분위기와 고유 캐릭터·설정·적 디자인은 피한다.
+- **세피리아 (Sephiria, TEAM HORAY)** — 귀여운 도트와 탑다운 액션의 손맛을 참고한다. 캐릭터와 UI 재현은 피한다.
+- **던던던 (최연소밴드 소개 영상)** — 굵고 어두운 외곽선, 2~2.5등신 꼬마 비율, 밝고 채도 높은 색을 참고한다. 캐릭터 재현은 피한다.
