@@ -4,13 +4,27 @@
 extends Node2D
 
 # --- placeholder palette (sand / sunset / dark silhouettes) ---
-const C_SAND := Color("d9a066")
-const C_SAND_DARK := Color("cf955b")
+# art bible Section 4 (2026-11-29)
+const C_SAND := Color("D4924E")          # floor
+const C_SAND_DARK := Color("A8663A")     # floor shadow / terrain shading
+const C_SAND_LATE := Color("A87080")     # floor at DUSK_FULL_SEC (dusk shift applies to floor/terrain only)
+const C_TERRAIN_LINE := Color("5A3220")  # terrain outline
+const C_ENEMY_SHOT_RIM := Color("C9A2FF") # enemy bullet rim (no ranged enemy yet)
+const C_ENEMY_SHOT_CORE := Color("2B1D2E")
+const C_FAST_BODY := Color("A0283C")
+const C_FAST_LINE := Color("4A0E1C")
+const C_GEM_LINE := Color("2A1E17")
+const C_FRAME_MOVE := Color("FFD98A")    # 2P level-up frame, P1 (move)
+const C_FRAME_AIM := Color("FF3A5C")     # 2P level-up frame, P2 (aim)
+const DUSK_FULL_SEC := 300.0
+# fast enemies reuse the raider sheet: per-channel multiply that maps raider body #4A2A5C → #A0283C
+# (outline #1E1224 lands at ~#41111B, close to #4A0E1C). Values > 1 work because CanvasItem modulate is not clamped.
+const FAST_MODULATE := Color(0xA0 / float(0x4A), 0x28 / float(0x2A), 0x3C / float(0x5C))
 const C_CACTUS := Color("5b7a3a")
-const C_ROCK := Color("8a6a4f")
+const C_ROCK := Color("A8663A")
 const C_PLAYER := Color("f4e4c1")
 const C_BULLET := Color("fff2a8")
-const C_GEM := Color("5fd3c8")
+const C_GEM := Color("3DE0D0")
 const C_HP := Color("c0392b")
 const C_GOLD := Color("f1c40f")
 const C_FOCUS := Color("ffb347")
@@ -26,9 +40,9 @@ const SHOOT_ANIM_TIME := 0.25          # s the gun shows its shoot_* frames afte
 const DIRS8 = ["e", "se", "s", "sw", "w", "nw", "n", "ne"]
 const GUN_BEHIND_DIRS = ["n", "ne", "nw"]
 const SHEETS = {
-	"player-body": "characters/player/player-body.json",
-	"player-gun": "characters/player/player-gun.json",
-	"enemy-raider": "characters/enemy/enemy-raider.json",
+	"player-body": "characters/player/player-body-chibi-b.json",
+	"player-gun": "characters/player/player-gun-chibi-b.json",
+	"enemy-raider": "characters/enemy/enemy-raider-chibi-b.json",
 	"knife-slash": "vfx/move/knife-slash.json",
 	"dynamite-trail": "vfx/move/dynamite-trail.json",
 	"dynamite-explosion": "vfx/move/dynamite-explosion.json",
@@ -93,7 +107,7 @@ const WEAPONS = {
 const START_WEAPON := "revolver"
 const AIM_STICK_TURN := 14.0   # pad aim turn rate while focusing (scaled by aim speed ratio)
 const BOT_AIM_SPEED := 1500.0  # autotest crosshair px/s (scaled by aim speed ratio)
-const BOT_FORCED_DEATH_SEC := 60.0
+const BOT_FORCED_DEATH_SEC := 75.0  # past the 60 s fast-enemy start so they get captured
 const BOT_CHARGE_PERIOD := 7.0
 const BOT_CHARGE_HOLDS = [[3.5, 5.1], [5.25, 5.75], [5.9, 7.0]]  # RMB hold windows: full, ~0.5 s, ~1.1 s
 const CLICKTEST_FRAMES := 20           # frames the bot keeps LMB held after picking a card with it
@@ -1001,19 +1015,27 @@ func _draw() -> void:
 	var x1 := floori((p_pos.x + half.x) / TILE)
 	var y0 := floori((p_pos.y - half.y) / TILE)
 	var y1 := floori((p_pos.y + half.y) / TILE)
+	# dusk: floor/terrain colours only (enemies, fx, gems and UI keep their colours)
+	var dusk := clampf(run_time / DUSK_FULL_SEC, 0.0, 1.0)
+	var floor_a := C_SAND.lerp(C_SAND_LATE, dusk)
+	var floor_b := floor_a.lerp(C_SAND_DARK, 0.12)
 	for tx in range(x0, x1 + 1):
 		for ty in range(y0, y1 + 1):
 			var origin := Vector2(tx * TILE, ty * TILE)
-			var c := C_SAND if posmod(tx + ty, 2) == 0 else C_SAND_DARK
+			var c := floor_a if posmod(tx + ty, 2) == 0 else floor_b
 			draw_rect(Rect2(origin, Vector2(TILE, TILE)), c)
 			var h := posmod(hash(Vector2i(tx, ty)), 997)
 			if h % 29 == 0:
 				_draw_cactus(origin + Vector2(32, 40))
 			elif h % 37 == 0:
-				draw_rect(Rect2(origin + Vector2(20, 34), Vector2(22, 12)), C_ROCK)
+				draw_rect(Rect2(origin + Vector2(19, 33), Vector2(24, 14)), C_TERRAIN_LINE)
+				draw_rect(Rect2(origin + Vector2(20, 34), Vector2(22, 12)), C_ROCK.lerp(C_SAND_LATE.darkened(0.3), dusk))
 	for g in gems:
 		var gp: Vector2 = g["pos"]
-		draw_colored_polygon(PackedVector2Array([gp + Vector2(0, -8), gp + Vector2(6, 0), gp + Vector2(0, 8), gp + Vector2(-6, 0)]), C_GEM)
+		var gem := PackedVector2Array([gp + Vector2(0, -8), gp + Vector2(6, 0), gp + Vector2(0, 8), gp + Vector2(-6, 0)])
+		draw_colored_polygon(gem, C_GEM)
+		gem.append(gem[0])
+		draw_polyline(gem, C_GEM_LINE, 1.5)
 	var raider: Dictionary = sheets.get("enemy-raider", {})
 	for f in fx:
 		if f.has("tag"):  # enemy death frames lie under the living
@@ -1024,7 +1046,7 @@ func _draw() -> void:
 			tag = "hurt"
 		elif e.get("touch", false):
 			tag = "attack"
-		var tint := Color(1.0, 0.62, 0.62) if e["fast"] else Color.WHITE
+		var tint := FAST_MODULATE if e["fast"] else Color.WHITE
 		_blit(self, raider, _tag_frame(raider, tag, anim_t + int(e["id"]) * 0.137), _feet(e["pos"]), 0.0, tint)
 	for f in fx:
 		var sh: Dictionary = sheets.get(f["sheet"], {})
@@ -1272,7 +1294,10 @@ func _draw_menu() -> void:
 
 func _draw_trait_list(pool: int, rect: Rect2, header: String) -> void:
 	ui.draw_rect(rect, Color(0.1, 0.07, 0.06, 0.8))
-	ui.draw_rect(rect, Color(0.85, 0.7, 0.5, 0.6), false, 2.0)
+	var frame := Color(0.85, 0.7, 0.5, 0.6)
+	if two_player:
+		frame = C_FRAME_MOVE if pool == 0 else C_FRAME_AIM
+	ui.draw_rect(rect, frame, false, 3.0 if two_player else 2.0)
 	_text(rect.position + Vector2(14, 28), header, 18, C_GOLD)
 	var names := _grouped_traits(pool)
 	if names.is_empty():
@@ -1302,6 +1327,8 @@ func _draw_pick() -> void:
 			var perk: Dictionary = TRAITS[offers[p][i]]
 			var bg := Color(0.16, 0.11, 0.09, 0.95)
 			var border := Color(0.85, 0.7, 0.5)
+			if two_player:
+				border = C_FRAME_MOVE if p == 0 else C_FRAME_AIM
 			if chosen[p] == i:
 				border = C_GOLD
 				bg = Color(0.35, 0.25, 0.08, 0.95)
@@ -1324,15 +1351,22 @@ func _draw_pick() -> void:
 
 
 func _draw_dead() -> void:
-	ui.draw_rect(Rect2(0, 0, 1280, 720), Color(0, 0, 0, 0.6))
-	_text(Vector2(0, 200), "쓰러졌다", 56, C_HP, HORIZONTAL_ALIGNMENT_CENTER, 1280.0)
-	_text(Vector2(0, 260), "생존 %s  ·  레벨 %d  ·  처치 %d" % [_fmt_time(run_time), level, kills], 26, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 1280.0)
-	_text(Vector2(0, 304), "[R] 같은 모드·무기로 다시     [M] 메인 화면", 20, C_GOLD, HORIZONTAL_ALIGNMENT_CENTER, 1280.0)
-	_text(Vector2(0, 380), "이번 세션 기록", 20, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 1280.0)
+	# darken around a clear window so the fallen gunslinger at screen centre stays visible
+	var win := Rect2(500, 250, 280, 200)
+	var shade := Color(0, 0, 0, 0.62)
+	ui.draw_rect(Rect2(0, 0, 1280, win.position.y), shade)
+	ui.draw_rect(Rect2(0, win.end.y, 1280, 720 - win.end.y), shade)
+	ui.draw_rect(Rect2(0, win.position.y, win.position.x, win.size.y), shade)
+	ui.draw_rect(Rect2(win.end.x, win.position.y, 1280 - win.end.x, win.size.y), shade)
+	ui.draw_rect(win, Color(0, 0, 0, 0.12))
+	_text(Vector2(0, 120), "쓰러졌다", 56, C_HP, HORIZONTAL_ALIGNMENT_CENTER, 1280.0)
+	_text(Vector2(0, 175), "생존 %s  ·  레벨 %d  ·  처치 %d" % [_fmt_time(run_time), level, kills], 26, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 1280.0)
+	_text(Vector2(0, 218), "[R] 같은 모드·무기로 다시     [M] 메인 화면", 20, C_GOLD, HORIZONTAL_ALIGNMENT_CENTER, 1280.0)
+	_text(Vector2(0, 492), "이번 세션 기록", 20, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 1280.0)
 	for i in history.size():
 		var h: Dictionary = history[i]
 		var s := "%s   %s   레벨 %d   처치 %d" % [h["mode"], _fmt_time(h["time"]), h["level"], h["kills"]]
-		_text(Vector2(0, 414 + i * 28), s, 18, Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_CENTER, 1280.0)
+		_text(Vector2(0, 524 + i * 26), s, 18, Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_CENTER, 1280.0)
 
 
 # ---------------- autotest (evidence capture) ----------------
@@ -1522,6 +1556,11 @@ func _autotest_tick() -> void:
 			_snap("07b-dynamite-trail")
 		if not shots_taken.has("07c-knife-slash") and _fx_age("knife-slash") >= 0.06:
 			_snap("07c-knife-slash")
+	if run_time >= 66.0 and not picking and not dead and not shots_taken.has("10-fast-enemies"):
+		for e in enemies:
+			if e["fast"] and Rect2(Vector2(160, 120), VIEW - Vector2(320, 240)).has_point(_to_screen(e["pos"])):
+				_snap("10-fast-enemies")
+				break
 	if run_time >= 30.0 and not shots_taken.has("08-mid"):
 		_snap("08-mid")
 	if run_time >= BOT_FORCED_DEATH_SEC and not dead and not picking:
