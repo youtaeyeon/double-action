@@ -1,0 +1,3 @@
+Reviewed-Content-Hash: prototypes/double-action-concept/main.gd 53dc412f140bdbd8adc08df8074bf504f7a2fe20
+Reviewed-Content-Hash: prototypes/double-action-concept/project.godot a4ce55265826a5afec74213a6fbdc9810b590b3b
+Reviewed-Content-Hash: prototypes/double-action-concept/main.tscn 74ec277bc6caf3932128db4470f156ef22d65c3e

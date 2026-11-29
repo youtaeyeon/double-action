@@ -1,0 +1,23 @@
+; PROTOTYPE - NOT FOR PRODUCTION
+; Question: 총잡이 하나를 P1(이동)·P2(조준·사격)가 나눠 조종하고 레벨업마다 각자 특성을 고르면 혼자보다 재미있는가?
+; Date: 2026-11-28
+
+config_version=5
+
+[application]
+
+config/name="Double Action - Concept Prototype"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.7", "Forward Plus")
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="keep"
+
+[rendering]
+
+renderer/rendering_method="forward_plus"
+environment/defaults/default_clear_color=Color(0.85, 0.63, 0.4, 1)
