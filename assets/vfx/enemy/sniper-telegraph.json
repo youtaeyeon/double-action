@@ -1,0 +1,413 @@
+{
+  "frames": [
+    {
+      "filename": "sniper-telegraph 0",
+      "frame": {
+        "x": 0,
+        "y": 0,
+        "w": 64,
+        "h": 16
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 64,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 64,
+        "h": 16
+      },
+      "duration": 63
+    },
+    {
+      "filename": "sniper-telegraph 1",
+      "frame": {
+        "x": 64,
+        "y": 0,
+        "w": 64,
+        "h": 16
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 64,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 64,
+        "h": 16
+      },
+      "duration": 63
+    },
+    {
+      "filename": "sniper-telegraph 2",
+      "frame": {
+        "x": 128,
+        "y": 0,
+        "w": 64,
+        "h": 16
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 64,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 64,
+        "h": 16
+      },
+      "duration": 63
+    },
+    {
+      "filename": "sniper-telegraph 3",
+      "frame": {
+        "x": 0,
+        "y": 16,
+        "w": 64,
+        "h": 16
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 64,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 64,
+        "h": 16
+      },
+      "duration": 63
+    },
+    {
+      "filename": "sniper-telegraph 4",
+      "frame": {
+        "x": 64,
+        "y": 16,
+        "w": 64,
+        "h": 16
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 64,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 64,
+        "h": 16
+      },
+      "duration": 63
+    },
+    {
+      "filename": "sniper-telegraph 5",
+      "frame": {
+        "x": 128,
+        "y": 16,
+        "w": 64,
+        "h": 16
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 64,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 64,
+        "h": 16
+      },
+      "duration": 63
+    },
+    {
+      "filename": "sniper-telegraph 6",
+      "frame": {
+        "x": 0,
+        "y": 32,
+        "w": 64,
+        "h": 16
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 64,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 64,
+        "h": 16
+      },
+      "duration": 63
+    },
+    {
+      "filename": "sniper-telegraph 7",
+      "frame": {
+        "x": 64,
+        "y": 32,
+        "w": 64,
+        "h": 16
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 64,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 64,
+        "h": 16
+      },
+      "duration": 63
+    },
+    {
+      "filename": "sniper-telegraph 8",
+      "frame": {
+        "x": 128,
+        "y": 32,
+        "w": 64,
+        "h": 16
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 64,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 64,
+        "h": 16
+      },
+      "duration": 63
+    },
+    {
+      "filename": "sniper-telegraph 9",
+      "frame": {
+        "x": 0,
+        "y": 48,
+        "w": 64,
+        "h": 16
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 64,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 64,
+        "h": 16
+      },
+      "duration": 63
+    },
+    {
+      "filename": "sniper-telegraph 10",
+      "frame": {
+        "x": 64,
+        "y": 48,
+        "w": 64,
+        "h": 16
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 64,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 64,
+        "h": 16
+      },
+      "duration": 63
+    },
+    {
+      "filename": "sniper-telegraph 11",
+      "frame": {
+        "x": 128,
+        "y": 48,
+        "w": 64,
+        "h": 16
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 64,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 64,
+        "h": 16
+      },
+      "duration": 63
+    },
+    {
+      "filename": "sniper-telegraph 12",
+      "frame": {
+        "x": 0,
+        "y": 64,
+        "w": 64,
+        "h": 16
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 64,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 64,
+        "h": 16
+      },
+      "duration": 63
+    },
+    {
+      "filename": "sniper-telegraph 13",
+      "frame": {
+        "x": 64,
+        "y": 64,
+        "w": 64,
+        "h": 16
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 64,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 64,
+        "h": 16
+      },
+      "duration": 63
+    },
+    {
+      "filename": "sniper-telegraph 14",
+      "frame": {
+        "x": 128,
+        "y": 64,
+        "w": 64,
+        "h": 16
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 64,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 64,
+        "h": 16
+      },
+      "duration": 63
+    },
+    {
+      "filename": "sniper-telegraph 15",
+      "frame": {
+        "x": 0,
+        "y": 80,
+        "w": 64,
+        "h": 16
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 64,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 64,
+        "h": 16
+      },
+      "duration": 63
+    },
+    {
+      "filename": "sniper-telegraph 16",
+      "frame": {
+        "x": 64,
+        "y": 80,
+        "w": 64,
+        "h": 16
+      },
+      "rotated": false,
+      "trimmed": false,
+      "spriteSourceSize": {
+        "x": 0,
+        "y": 0,
+        "w": 64,
+        "h": 16
+      },
+      "sourceSize": {
+        "w": 64,
+        "h": 16
+      },
+      "duration": 63
+    }
+  ],
+  "meta": {
+    "app": "https://github.com/patch-gg/pixelfx",
+    "version": "1",
+    "image": "sniper-telegraph.png",
+    "format": "RGBA8888",
+    "size": {
+      "w": 192,
+      "h": 96
+    },
+    "scale": "1",
+    "frameTags": [
+      {
+        "name": "sniper-telegraph",
+        "from": 0,
+        "to": 16,
+        "direction": "forward"
+      }
+    ],
+    "pixelfx": {
+      "id": "enemy/sniper-telegraph",
+      "name": "Enemy Sniper Telegraph",
+      "fps": 16,
+      "loop": false,
+      "frames": 17,
+      "frameSize": [
+        64,
+        16
+      ],
+      "pivot": [
+        0,
+        8
+      ],
+      "columns": 3
+    }
+  }
+}
