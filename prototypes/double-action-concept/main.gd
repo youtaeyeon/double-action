@@ -6,9 +6,7 @@ extends Node2D
 # --- placeholder palette (sand / sunset / dark silhouettes) ---
 # art bible Section 4 (2026-11-29)
 const C_SAND := Color("D4924E")          # floor
-const C_SAND_DARK := Color("A8663A")     # floor shadow / terrain shading
 const C_SAND_LATE := Color("A87080")     # floor at DUSK_FULL_SEC (dusk shift applies to floor/terrain only)
-const C_TERRAIN_LINE := Color("5A3220")  # terrain outline
 const C_ENEMY_SHOT_RIM := Color("C9A2FF") # enemy bullet rim
 const C_ENEMY_SHOT_CORE := Color("2B1D2E")
 const C_FAST_BODY := Color("A0283C")
@@ -20,8 +18,6 @@ const DUSK_FULL_SEC := 300.0
 # fast enemies reuse the raider sheet: per-channel multiply that maps raider body #4A2A5C → #A0283C
 # (outline #1E1224 lands at ~#41111B, close to #4A0E1C). Values > 1 work because CanvasItem modulate is not clamped.
 const FAST_MODULATE := Color(0xA0 / float(0x4A), 0x28 / float(0x2A), 0x3C / float(0x5C))
-const C_CACTUS := Color("5b7a3a")
-const C_ROCK := Color("A8663A")
 const C_PLAYER := Color("f4e4c1")
 const C_BULLET := Color("fff2a8")
 const C_GEM := Color("3DE0D0")
@@ -40,7 +36,6 @@ const PIXEL_SCALE := 2                 # integer pixel scale for all sprites and
 const ASSET_DIR := "../../assets"      # relative to res:// on disk; prototype is never exported
 const FEET_OFFSET := 9.0               # sprite px from the collision centre (p_pos / enemy pos) down to the feet pivot
 const GUN_Y := -11.0                   # sprite px above the feet where the gun pivot sits
-const SHOOT_ANIM_TIME := 0.25          # s the gun shows its shoot_* frames after a shot
 const DIRS8 = ["e", "se", "s", "sw", "w", "nw", "n", "ne"]
 const GUN_BEHIND_DIRS = ["n", "ne", "nw"]
 const SNIPER_SHEET := "characters/enemy/enemy-sniper-chibi.json"
@@ -77,14 +72,21 @@ const BLINK_PERIOD := 0.12
 const PULSE_PERIOD := 0.85
 const EDGE_WIDTH := 12.0
 const REGEN_INTERVAL := 18.0
+const CHARACTERS := {
+	"chibi_b": {"name": "치비 B", "body": "characters/player/player-body-chibi-b.json", "gun": "characters/player/player-gun-chibi-b.json"},
+}
+const GROUND := ["sand_01", "sand_02", "sand_03", "cracked_earth", "wagon_tracks"]
+const PROPS := ["cactus_large", "cactus_small", "rock_large", "rock_small", "dry_bush", "wood_fence", "cow_skull", "wood_crate", "wood_barrel"]
+const PROP_CELL := Vector2(256, 272)
+const PROP_JITTER := Vector2(80, 80)
+const CRACK_PERCENT := 3
+const TRACK_PERCENT := 1
 const SHEETS = {
 	"sniper-telegraph": "vfx/enemy/sniper-telegraph.json",
 	"bomb-telegraph": "vfx/enemy/bomb-telegraph.json",
 	"charge-telegraph": "vfx/enemy/charge-telegraph.json",
 	"enemy-bullet": "vfx/enemy/enemy-bullet.json",
 	"enemy-explosion": "vfx/enemy/enemy-explosion.json",
-	"player-body": "characters/player/player-body-chibi-b.json",
-	"player-gun": "characters/player/player-gun-chibi-b.json",
 	"sniper": SNIPER_SHEET,
 	"bomber": BOMBER_SHEET,
 	"charger": CHARGER_SHEET,
@@ -262,6 +264,9 @@ var history: Array = []
 var hurt_flash := 0.0
 
 var panel_styles := {}
+var terrain := {}
+var character_sel := 0
+var selected_character := "chibi_b"
 var sheets := {}
 var anim_t := 0.0
 var death_t := 0.0
@@ -310,6 +315,7 @@ func _ready() -> void:
 		seed(7)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_load_sheets()
+	_load_terrain()
 	_load_panels()
 	cam = Camera2D.new()
 	add_child(cam)
@@ -615,16 +621,20 @@ func _go_menu() -> void:
 
 
 func _menu_count() -> int:
+	if screen == "character":
+		return CHARACTERS.size()
 	return MODE_NAMES.size() if screen == "menu" else WEAPONS.size()
 
 
 func _menu_rect(i: int) -> Rect2:
+	if screen == "character":
+		return Rect2(400, 248 + i * 94, 480, 84)
 	return Rect2(400.0, 280.0 + i * 120.0, 480.0, 100.0)
 
 
 func _menu_input(event: InputEvent) -> void:
 	var count := _menu_count()
-	var sel := menu_sel if screen == "menu" else weapon_sel
+	var sel := menu_sel if screen == "menu" else (character_sel if screen == "character" else weapon_sel)
 	if event is InputEventKey and event.pressed and not event.echo:
 		var k: int = event.physical_keycode
 		if k in [KEY_UP, KEY_W, KEY_LEFT, KEY_A]:
@@ -637,8 +647,13 @@ func _menu_input(event: InputEvent) -> void:
 		elif k >= KEY_1 and k < KEY_1 + count:
 			_menu_confirm(k - KEY_1)
 			return
-		elif k in [KEY_ESCAPE, KEY_BACKSPACE] and screen == "weapon":
-			_go_menu()
+		elif k in [KEY_ESCAPE, KEY_BACKSPACE] and screen != "menu":
+			if screen == "weapon":
+				screen = "character"
+				menu_step = 0
+				menu_timer = 0.0
+			else:
+				_go_menu()
 			return
 	if event is InputEventMouseMotion:
 		for i in count:
@@ -651,6 +666,8 @@ func _menu_input(event: InputEvent) -> void:
 				return
 	if screen == "menu":
 		menu_sel = sel
+	elif screen == "character":
+		character_sel = sel
 	else:
 		weapon_sel = sel
 
@@ -659,6 +676,10 @@ func _menu_confirm(i: int) -> void:
 	if screen == "menu":
 		menu_sel = i
 		two_player = i == 1
+		screen = "character"
+	elif screen == "character":
+		character_sel = i
+		selected_character = CHARACTERS.keys()[i]
 		screen = "weapon"
 		weapon_sel = 0
 	else:
@@ -1202,26 +1223,7 @@ func _nearest_enemy() -> int:
 # ---------------- drawing: world ----------------
 
 func _draw() -> void:
-	var half := Vector2(700, 420)
-	var x0 := floori((p_pos.x - half.x) / TILE)
-	var x1 := floori((p_pos.x + half.x) / TILE)
-	var y0 := floori((p_pos.y - half.y) / TILE)
-	var y1 := floori((p_pos.y + half.y) / TILE)
-	# dusk: floor/terrain colours only (enemies, fx, gems and UI keep their colours)
-	var dusk := clampf(run_time / DUSK_FULL_SEC, 0.0, 1.0)
-	var floor_a := C_SAND.lerp(C_SAND_LATE, dusk)
-	var floor_b := floor_a.lerp(C_SAND_DARK, 0.12)
-	for tx in range(x0, x1 + 1):
-		for ty in range(y0, y1 + 1):
-			var origin := Vector2(tx * TILE, ty * TILE)
-			var c := floor_a if posmod(tx + ty, 2) == 0 else floor_b
-			draw_rect(Rect2(origin, Vector2(TILE, TILE)), c)
-			var h := posmod(hash(Vector2i(tx, ty)), 997)
-			if h % 29 == 0:
-				_draw_cactus(origin + Vector2(32, 40))
-			elif h % 37 == 0:
-				draw_rect(Rect2(origin + Vector2(19, 33), Vector2(24, 14)), C_TERRAIN_LINE)
-				draw_rect(Rect2(origin + Vector2(20, 34), Vector2(22, 12)), C_ROCK.lerp(C_SAND_LATE.darkened(0.3), dusk))
+	_draw_terrain()
 	for g in gems:
 		var gp: Vector2 = g["pos"]
 		var gem := PackedVector2Array([gp + Vector2(0, -8), gp + Vector2(6, 0), gp + Vector2(0, 8), gp + Vector2(-6, 0)])
@@ -1307,17 +1309,47 @@ func _dyn_pos(d: Dictionary, k: float) -> Vector2:
 	return from.lerp(d["to"], k) + Vector2(0, -sin(k * PI) * 50.0)
 
 
-func _draw_cactus(base: Vector2) -> void:
-	draw_rect(Rect2(base + Vector2(-4, -30), Vector2(8, 30)), C_CACTUS)
-	draw_rect(Rect2(base + Vector2(-14, -22), Vector2(10, 5)), C_CACTUS)
-	draw_rect(Rect2(base + Vector2(-14, -30), Vector2(5, 10)), C_CACTUS)
-	draw_rect(Rect2(base + Vector2(4, -16), Vector2(9, 5)), C_CACTUS)
-	draw_rect(Rect2(base + Vector2(9, -24), Vector2(5, 10)), C_CACTUS)
+func _load_terrain() -> void:
+	var root := ProjectSettings.globalize_path("res://").path_join(ASSET_DIR).path_join("environment")
+	for group in {"tiles": GROUND, "props": PROPS}:
+		var names: Array = GROUND if group == "tiles" else PROPS
+		for key in names:
+			var path := root.path_join(group).path_join(str(key) + ".png")
+			terrain[key] = ImageTexture.create_from_image(Image.load_from_file(path))
+
+
+func _draw_terrain() -> void:
+	var half := VIEW * 0.5 + Vector2.ONE * TILE
+	var lo := p_pos - half
+	var hi := p_pos + half
+	var dusk := clampf(run_time / DUSK_FULL_SEC, 0.0, 1.0)
+	var tint := Color.WHITE.lerp(C_SAND_LATE / C_SAND, dusk)
+	for y in range(floori(lo.y / TILE), floori(hi.y / TILE) + 1):
+		for x in range(floori(lo.x / TILE), floori(hi.x / TILE) + 1):
+			var h := hash(Vector2i(x, y))
+			var roll := posmod(h, 100)
+			var index := posmod(h >> 8, 3)
+			if roll < TRACK_PERCENT:
+				index = 4
+			elif roll < TRACK_PERCENT + CRACK_PERCENT:
+				index = 3
+			draw_texture_rect(terrain[GROUND[index]], Rect2(x * TILE, y * TILE, TILE, TILE), false, tint)
+	var props: Array[Dictionary] = []
+	for y in range(floori(lo.y / PROP_CELL.y), floori(hi.y / PROP_CELL.y) + 1):
+		for x in range(floori(lo.x / PROP_CELL.x), floori(hi.x / PROP_CELL.x) + 1):
+			var h := hash(Vector2i(x, y))
+			var jitter := Vector2(posmod(h >> 8, 161), posmod(h >> 16, 161)) - PROP_JITTER
+			var foot := ((Vector2(x, y) + Vector2.ONE * 0.5) * PROP_CELL + jitter).snapped(Vector2.ONE * PIXEL_SCALE)
+			props.append({"foot": foot, "texture": terrain[PROPS[posmod(h, PROPS.size())]]})
+	props.sort_custom(func(a, b): return a.foot.y < b.foot.y)
+	for prop in props:
+		var size: Vector2 = prop.texture.get_size() * PIXEL_SCALE
+		draw_texture_rect(prop.texture, Rect2(prop.foot - Vector2(size.x * 0.5, size.y), size), false, tint)
 
 
 func _draw_player() -> void:
-	var body: Dictionary = sheets.get("player-body", {})
-	var gun: Dictionary = sheets.get("player-gun", {})
+	var body: Dictionary = sheets[selected_character + "/body"]
+	var gun: Dictionary = sheets[selected_character + "/gun"]
 	var feet := _feet(p_pos)
 	var bdir := _dir8(last_move)
 	var btag := ("walk_" if moving else "idle_") + bdir
@@ -1332,7 +1364,7 @@ func _draw_player() -> void:
 	var col := Color(1, 1, 1, 0.32) if invuln > 0.0 and fmod(invuln, BLINK_PERIOD) < BLINK_PERIOD * 0.5 and not dead else Color.WHITE
 	var gdir := _dir8(aim_dir)
 	var gpos := feet + Vector2(0, GUN_Y * PIXEL_SCALE)
-	var gtag := ("shoot_" if gun_shoot_t < SHOOT_ANIM_TIME else "aim_") + gdir
+	var gtag := ("shoot_" if gun_shoot_t < float(gun["tag_lengths"]["shoot_" + gdir]) else "aim_") + gdir
 	var gframe := _tag_frame(gun, gtag, gun_shoot_t, false)
 	var behind := GUN_BEHIND_DIRS.has(gdir)
 	if not dead and behind:
@@ -1359,8 +1391,12 @@ func _dir8(v: Vector2) -> String:
 ## Loads every SHEETS entry (pixelfx JSON + PNG) from the repo assets folder into `sheets`.
 func _load_sheets() -> void:
 	var root := ProjectSettings.globalize_path("res://").path_join(ASSET_DIR).simplify_path()
-	for key in SHEETS:
-		var path: String = root.path_join(SHEETS[key])
+	var paths := SHEETS.duplicate()
+	for id in CHARACTERS:
+		for part in ["body", "gun"]:
+			paths[id + "/" + part] = CHARACTERS[id][part]
+	for key in paths:
+		var path: String = root.path_join(paths[key])
 		var txt := FileAccess.get_file_as_string(path)
 		if txt == "":
 			push_error("asset missing: " + path)
@@ -1370,15 +1406,22 @@ func _load_sheets() -> void:
 		var px: Dictionary = meta["pixelfx"]
 		var img := Image.load_from_file(path.get_base_dir().path_join(meta["image"]))
 		var frames: Array = []
+		var durations: Array[float] = []
+		var tag_lengths := {}
 		for f in d["frames"]:
+			durations.append(float(f.get("duration", 1000.0 / float(px["fps"]))) / 1000.0)
 			var r: Dictionary = f["frame"]
 			frames.append(Rect2(r["x"], r["y"], r["w"], r["h"]))
 		var tags := {}
 		for t in meta.get("frameTags", []):
 			tags[t["name"]] = [int(t["from"]), int(t["to"])]
+			var length := 0.0
+			for i in range(int(t["from"]), int(t["to"]) + 1):
+				length += durations[i]
+			tag_lengths[t["name"]] = length
 		sheets[key] = {"tex": ImageTexture.create_from_image(img), "frames": frames,
 			"pivot": Vector2(px["pivot"][0], px["pivot"][1]), "fps": float(px["fps"]),
-			"loop": bool(px["loop"]), "tags": tags}
+			"loop": bool(px["loop"]), "tags": tags, "durations": durations, "tag_lengths": tag_lengths}
 
 
 ## Frame index for `tag` after `t` seconds at the sheet's fps (loops unless `loop` is false).
@@ -1386,10 +1429,12 @@ func _tag_frame(sh: Dictionary, tag: String, t: float, loop := true) -> int:
 	if sh.is_empty() or not sh["tags"].has(tag):
 		return 0
 	var r: Array = sh["tags"][tag]
-	var n: int = r[1] - r[0] + 1
-	var i := int(t * float(sh["fps"]))
-	var first: int = r[0]
-	return first + (posmod(i, n) if loop else mini(i, n - 1))
+	var elapsed := fposmod(t, float(sh["tag_lengths"][tag])) if loop else t
+	for i in range(int(r[0]), int(r[1])):
+		elapsed -= float(sh["durations"][i])
+		if elapsed < 0.0:
+			return i
+	return r[1]
 
 
 func _fx_len(f: Dictionary) -> float:
@@ -1398,8 +1443,7 @@ func _fx_len(f: Dictionary) -> float:
 		return 0.0
 	var n: int = sh["frames"].size()
 	if f.has("tag") and sh["tags"].has(f["tag"]):
-		var r: Array = sh["tags"][f["tag"]]
-		n = r[1] - r[0] + 1
+		return sh["tag_lengths"][f["tag"]]
 	return n / float(sh["fps"])
 
 
@@ -1528,6 +1572,9 @@ func _draw_menu() -> void:
 	var keys: Array = WEAPONS.keys()
 	if screen == "menu":
 		_text(Vector2(0, 220), "모드를 고르세요", 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 1280.0)
+	elif screen == "character":
+		sel = character_sel
+		_text(Vector2(0, 220), "함께 조종할 총잡이를 고르세요" if two_player else "총잡이를 고르세요", 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, VIEW.x)
 	else:
 		sel = weapon_sel
 		_text(Vector2(0, 220), "%s — 무기를 고르세요" % MODE_NAMES[1 if two_player else 0], 24, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 1280.0)
@@ -1541,12 +1588,17 @@ func _draw_menu() -> void:
 		if screen == "menu":
 			_ink(r.position + Vector2(20, 44), MODE_NAMES[i], 30)
 			_ink(r.position + Vector2(20, 80), MODE_DESCS[i], 17)
+		elif screen == "character":
+			var id: String = CHARACTERS.keys()[i]
+			var sh: Dictionary = sheets[id + "/body"]
+			_blit(ui, sh, _tag_frame(sh, "idle_s", menu_timer), r.position + Vector2(52, 70))
+			_ink(r.position + Vector2(96, 52), CHARACTERS[id]["name"], 28)
 		else:
 			var w: Dictionary = WEAPONS[keys[i]]
 			_ink(r.position + Vector2(20, 44), w["name"], 30)
 			_ink(r.position + Vector2(20, 80), "탄창 %d · 연사 %.2f초 · 재장전 %.1f초 · 충전 최대 ×%.1f (%.1f초)" % [w["mag"], w["interval"], w["reload"], w["focus_max_mult"], w["focus_time"]], 16)
 	var hint := "↑↓ / W·S 고르기 · Enter 또는 숫자키 · 마우스 클릭"
-	if screen == "weapon":
+	if screen != "menu":
 		hint += " · Esc 뒤로"
 	_text(Vector2(0, 660), hint, 18, Color(1, 1, 1, 0.8), HORIZONTAL_ALIGNMENT_CENTER, 1280.0)
 
@@ -1715,10 +1767,10 @@ func _autotest_menu(delta: float) -> void:
 		elif menu_step == 2 and menu_timer > 1.2:
 			menu_step = 3
 			_bot_key(KEY_ENTER)
-	elif screen == "weapon":
+	elif screen in ["character", "weapon"]:
 		if menu_step == 0 and menu_timer > 0.5:
 			menu_step = 1
-			_snap("00b-weapon")
+			_snap("00-character" if screen == "character" else "00b-weapon")
 		elif menu_step == 1 and menu_timer > 1.0:
 			menu_step = 2
 			var c := _menu_rect(0).get_center()
