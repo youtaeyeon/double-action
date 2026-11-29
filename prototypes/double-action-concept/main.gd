@@ -44,7 +44,11 @@ const BOMBER_SHEET := "characters/enemy/enemy-bomber-chibi.json"
 const CHARGER_SHEET := "characters/enemy/enemy-charger-chibi.json"
 const SNIPER_START := 45.0
 const HEAVY_START := 90.0
-const SPECIAL_CHANCE := 0.05 # per unlocked kind per spawn
+const SPECIAL_START_SHARE := 0.15
+const SPECIAL_END_SHARE := 0.33
+const SPECIAL_LIMIT := {"sniper": 7, "bomber": 7, "charger": 6}
+const NORMAL_XP := 2
+const SPECIAL_XP := 4
 const WARN_TIME := {"sniper": 0.8, "bomber": 1.0, "charger": 0.5}
 const ATTACK_RANGE := {"sniper": 300.0, "bomber": 76.0, "charger": 190.0}
 const WARN_TAG := {"sniper": "aim", "bomber": "throw", "charger": "windup"}
@@ -95,8 +99,22 @@ const TILE := 64.0
 const CELL := 40.0
 const PLAYER_R := 12.0
 const ENEMY_R := 12.0
-const SPAWN_RADIUS := 780.0
-const MAX_ENEMIES := 350
+const RECYCLE_SCREEN_MARGIN := 120.0
+const SPAWN_SCREEN_MARGIN := 36.0
+const DENSITY_MINUTE := 60.0
+const DENSITY_END := 180.0
+const INITIAL_CAP := 15
+const MINUTE_CAP := 35
+const MAX_ENEMIES := 65
+const SPAWN_INTERVAL_INITIAL := 0.75
+const SPAWN_INTERVAL_MINUTE := 0.46
+const SPAWN_INTERVAL_FINAL := 0.135
+const TWO_PLAYER_RATE := 1.5
+const REFILL_THRESHOLD := 5.0
+const MAX_REFILL_RATE := 2.0
+const LATE_REFILL_START := 150.0
+const LATE_MAX_REFILL_RATE := 4.0
+const DENSITY_LOG_INTERVAL := 10.0
 
 # --- difficulty: grows linearly with run time t (seconds) ---
 const ENEMY_HP_BASE := 16.0
@@ -142,7 +160,7 @@ const WEAPONS = {
 const START_WEAPON := "revolver"
 const AIM_STICK_TURN := 14.0   # pad aim turn rate while focusing (scaled by aim speed ratio)
 const BOT_AIM_SPEED := 1500.0  # autotest crosshair px/s (scaled by aim speed ratio)
-const BOT_FORCED_DEATH_SEC := 125.0
+const BOT_FORCED_DEATH_SEC := DENSITY_END + 1.0
 const BOT_CHARGE_PERIOD := 7.0
 const BOT_CHARGE_HOLDS = [[3.5, 5.1], [5.25, 5.75], [5.9, 7.0]]  # RMB hold windows: full, ~0.5 s, ~1.1 s
 const CLICKTEST_FRAMES := 20           # frames the bot keeps LMB held after picking a card with it
@@ -254,6 +272,8 @@ var charging := false         # RMB charge in progress
 var rmb_prev := false
 var pending_charge := -1.0    # mult of a released charge shot waiting for fire_cd; < 0 = none
 var pending_ratio := 0.0
+var density_log_next := DENSITY_LOG_INTERVAL
+var level_benchmark_logged := false
 var speed_log_next := 0.0
 var menu_timer := 0.0
 var menu_step := 0
@@ -334,6 +354,8 @@ func reset_run() -> void:
 	charging = false
 	rmb_prev = false
 	pending_charge = -1.0
+	density_log_next = DENSITY_LOG_INTERVAL
+	level_benchmark_logged = false
 	speed_log_next = 0.0
 	fire_interval_mult = 1.0
 	damage_mult = 1.0
@@ -418,6 +440,21 @@ func _simulate(delta: float) -> void:
 	_update_dynamite(delta)
 	_collect_dead()
 	_update_gems(delta)
+	if autotest and run_time >= density_log_next:
+		var special := 0
+		var visible_count := 0
+		var visible_special := 0
+		for e in enemies:
+			var is_special := WARN_TIME.has(e["kind"])
+			special += int(is_special)
+			if Rect2(Vector2.ZERO, VIEW).has_point(_to_screen(e["pos"])):
+				visible_count += 1
+				visible_special += int(is_special)
+		_log("DENSITY t=%.0f alive=%d special=%d ratio=%.3f visible=%d visible_special=%d level=%d" % [density_log_next, enemies.size(), special, float(special) / maxi(1, enemies.size()), visible_count, visible_special, level])
+		density_log_next += DENSITY_LOG_INTERVAL
+	if autotest and run_time >= 125.0 and not level_benchmark_logged:
+		level_benchmark_logged = true
+		_log("BENCHMARK t=125 level=%d kills=%d" % [level, kills])
 	for f in fx:
 		f["age"] += delta
 	fx = fx.filter(func(x): return x["age"] < _fx_len(x))
@@ -812,38 +849,65 @@ func _shoot(mult: float, fr: float) -> void:
 
 # ---------------- simulation: world ----------------
 
+func _density_cap() -> int:
+	if run_time <= DENSITY_MINUTE:
+		return roundi(lerpf(INITIAL_CAP, MINUTE_CAP, run_time / DENSITY_MINUTE))
+	return roundi(lerpf(MINUTE_CAP, MAX_ENEMIES, clampf(inverse_lerp(DENSITY_MINUTE, DENSITY_END, run_time), 0.0, 1.0)))
+
+
+func _special_counts() -> Dictionary:
+	var counts := {"sniper": 0, "bomber": 0, "charger": 0}
+	for e in enemies:
+		if counts.has(e["kind"]):
+			counts[e["kind"]] += 1
+	return counts
+
+
+func _spawn_position(axis: Vector2) -> Vector2:
+	var half_view := VIEW * 0.5 + Vector2.ONE * SPAWN_SCREEN_MARGIN
+	var edge_distance := 1.0 / maxf(absf(axis.x) / half_view.x, absf(axis.y) / half_view.y)
+	return p_pos + axis * edge_distance
+
+
 func _spawn(delta: float) -> void:
 	spawn_cd -= delta
-	if spawn_cd > 0.0 or enemies.size() >= MAX_ENEMIES:
+	var capacity := _density_cap()
+	if spawn_cd > 0.0 or enemies.size() >= capacity:
 		return
-	var interval := 0.55 / (1.0 + run_time / 20.0)
-	if two_player:
-		interval /= 1.5
-	spawn_cd = maxf(0.06, interval)
-	var count := 1 + int(run_time / 30.0)
-	for i in count:
-		var pos := p_pos + Vector2.from_angle(randf() * TAU) * SPAWN_RADIUS
-		var kind := "enemy-raider"
-		var roll := randf()
-		if run_time >= SNIPER_START and roll < SPECIAL_CHANCE:
-			kind = "sniper"
-		elif run_time >= HEAVY_START and roll < SPECIAL_CHANCE * 2:
-			kind = "bomber"
-		elif run_time >= HEAVY_START and roll < SPECIAL_CHANCE * 3:
-			kind = "charger"
-		if autotest:
-			for sample in WARN_TIME:
-				var unlock := SNIPER_START if sample == "sniper" else HEAVY_START
-				if run_time >= unlock and not bot_encounters.has(sample):
-					bot_encounters[sample] = true
-					kind = sample
-					pos = p_pos + Vector2.from_angle(TAU * bot_encounters.size() / WARN_TIME.size()) * float(ATTACK_RANGE[kind]) * 0.9
-					break
-		var fast := kind == "enemy-raider" and run_time > 60.0 and randf() < 0.25
-		var hp := ENEMY_HP_BASE * (1.0 + run_time / ENEMY_HP_GROWTH_SEC) * (FAST_HP_MULT if fast else 1.0)
-		var spd := _enemy_speed(run_time) * (FAST_SPEED_MULT if fast else 1.0)
-		enemies.append({"kind": kind, "phase": "walk", "timer": 0.0, "axis": Vector2.RIGHT, "id": next_id, "pos": pos, "hp": hp, "speed": spd, "fast": fast, "flash": 0.0})
-		next_id += 1
+	var interval := lerpf(SPAWN_INTERVAL_INITIAL, SPAWN_INTERVAL_MINUTE, minf(run_time / DENSITY_MINUTE, 1.0))
+	if run_time > DENSITY_MINUTE:
+		interval = lerpf(SPAWN_INTERVAL_MINUTE, SPAWN_INTERVAL_FINAL, minf(inverse_lerp(DENSITY_MINUTE, DENSITY_END, run_time), 1.0))
+	var vacancies := capacity - enemies.size()
+	var late_progress := clampf(inverse_lerp(LATE_REFILL_START, DENSITY_END, run_time), 0.0, 1.0)
+	var refill_limit := lerpf(MAX_REFILL_RATE, LATE_MAX_REFILL_RATE, late_progress)
+	interval /= clampf(vacancies / REFILL_THRESHOLD, 1.0, refill_limit)
+	spawn_cd = interval / TWO_PLAYER_RATE if two_player else interval
+	var pos := _spawn_position(Vector2.from_angle(randf() * TAU))
+	var kind := "enemy-raider"
+	var counts := _special_counts()
+	if run_time >= SNIPER_START:
+		var share := lerpf(SPECIAL_START_SHARE, SPECIAL_END_SHARE, minf(inverse_lerp(SNIPER_START, DENSITY_END, run_time), 1.0))
+		var total: int = counts["sniper"] + counts["bomber"] + counts["charger"]
+		if total < roundi((enemies.size() + 1) * share):
+			var candidates: Array[String] = []
+			for k in SPECIAL_LIMIT:
+				if (k == "sniper" or run_time >= HEAVY_START) and counts[k] < SPECIAL_LIMIT[k]:
+					candidates.append(k)
+			if not candidates.is_empty():
+				kind = candidates.pick_random()
+	if autotest:
+		for sample in WARN_TIME:
+			var unlock := SNIPER_START if sample == "sniper" else HEAVY_START
+			if run_time >= unlock and not bot_encounters.has(sample) and counts[sample] < SPECIAL_LIMIT[sample]:
+				bot_encounters[sample] = true
+				kind = sample
+				pos = p_pos + Vector2.from_angle(TAU * bot_encounters.size() / WARN_TIME.size()) * float(ATTACK_RANGE[kind]) * 0.9
+				break
+	var fast := kind == "enemy-raider" and run_time > 60.0 and randf() < 0.25
+	var hp := ENEMY_HP_BASE * (1.0 + run_time / ENEMY_HP_GROWTH_SEC) * (FAST_HP_MULT if fast else 1.0)
+	var spd := _enemy_speed(run_time) * (FAST_SPEED_MULT if fast else 1.0)
+	enemies.append({"kind": kind, "phase": "walk", "timer": 0.0, "axis": Vector2.RIGHT, "id": next_id, "pos": pos, "hp": hp, "speed": spd, "fast": fast, "flash": 0.0})
+	next_id += 1
 
 
 func _hurt() -> void:
@@ -943,8 +1007,8 @@ func _update_enemies(delta: float) -> void:
 					if l < min_d and l > 0.01:
 						push += d / l * (min_d - l)
 		epos += _special_motion(e, vel + push * 6.0, delta) * delta
-		if dist > SPAWN_RADIUS * 1.6:
-			epos = p_pos - to_p.normalized() * SPAWN_RADIUS
+		if e["phase"] == "walk" and not Rect2(p_pos - VIEW * 0.5, VIEW).grow(RECYCLE_SCREEN_MARGIN).has_point(epos):
+			epos = _spawn_position(to_p.normalized())
 		e["pos"] = epos
 		e["flash"] = maxf(0.0, float(e["flash"]) - delta)
 		e["dir"] = _dir8(to_p)
@@ -980,7 +1044,7 @@ func _collect_dead() -> void:
 	var keep: Array = []
 	for e in enemies:
 		if e["hp"] <= 0.0:
-			gems.append({"pos": e["pos"], "pull": false})
+			gems.append({"pos": e["pos"], "pull": false, "xp": SPECIAL_XP if WARN_TIME.has(e["kind"]) else NORMAL_XP})
 			fx.append({"sheet": e["kind"], "tag": "death", "pos": _feet(e["pos"]), "rot": 0.0, "age": 0.0})
 			kills += 1
 		else:
@@ -1000,7 +1064,7 @@ func _update_gems(delta: float) -> void:
 		if g["pull"]:
 			g["pos"] += d.normalized() * 420.0 * delta
 		if l < 16.0:
-			gained += 1
+			gained += int(g["xp"])
 		elif l < 1600.0:
 			keep.append(g)
 	gems = keep
@@ -1742,6 +1806,11 @@ func _autotest_tick() -> void:
 			var kind: String = e["kind"]
 			if e["phase"] == "warn" and float(WARN_TIME[kind]) - float(e["timer"]) >= 0.20 and not shots_taken.has(kind) and Rect2(Vector2(130, 100), VIEW - Vector2(260, 200)).has_point(_to_screen(e["pos"])):
 				_snap(kind)
+	if not picking and not dead:
+		for minute in [1, 2, 3]:
+			var label := "density-%dm" % minute
+			if run_time >= minute * DENSITY_MINUTE and not shots_taken.has(label):
+				_snap(label)
 	if run_time >= 66.0 and not picking and not dead and not shots_taken.has("10-fast-enemies"):
 		for e in enemies:
 			if e["fast"] and Rect2(Vector2(160, 120), VIEW - Vector2(320, 240)).has_point(_to_screen(e["pos"])):
