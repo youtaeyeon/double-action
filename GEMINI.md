@@ -47,7 +47,9 @@
 ## 하지 않는 것
 
 - 게임 코드(`src/`, `prototypes/`)와 설계 문서(`design/`)를 고치지 않는다. Godot 통합은 Claude가 한다.
-- 커밋·푸시는 사용자가 시킬 때만 한다. 메시지는 Conventional Commits (`feat(vfx): ...`).
+- 커밋은 팀장(또는 사용자)이 시킬 때 자기 작업 브랜치(`vfx/<task>`)에만 한다. `main` 병합·푸시는 하지 않는다.
+  메시지는 Conventional Commits (`feat(vfx): ...`), 본문에 `Story: <task>`.
+- 일은 팀장이 브리프로 맡긴다 (`docs/agents/team-lead.md`). 범위 밖 요청은 팀장에게 되묻는다.
 - 외부 이미지 생성 API, 유료 서비스, 새 패키지 설치는 사용자 확인 없이 하지 않는다.
 
 ## 끝나면

@@ -18,15 +18,18 @@ Updated: 2026-11-29
 
 ## 역할 분담 (Paseo)
 
-| 에이전트 | 역할 | 안내 파일 |
-|---|---|---|
-| Claude Code (개발) | 게임 제작: 설계, 구현, 통합, 리뷰·테스트 결과 반영 | `CLAUDE.md` |
-| Claude Code (테스터) | 실행 테스트, 스크린샷 증거, 버그 리포트 | `CLAUDE.md` + `docs/agents/claude-tester.md` |
-| Gemini CLI | 픽셀 이펙트(VFX) 제작: pixelfx | `GEMINI.md` |
-| Codex (GPT) | Godot 코드 리뷰·검수 (코드는 고치지 않음) | `AGENTS.md` |
+**사용자는 모든 요청을 팀장에게만 한다.** 전체 구성·모델·규칙: [`docs/agents/team-roster.md`](../docs/agents/team-roster.md)
 
-흐름: 개발(Claude) 구현·커밋 → 코드 리뷰(Codex)와 테스트(Claude 테스터)를 병렬로 → 개발(Claude)이 반영.
-(2026-11-29 결정: Codex는 Godot 실행 연결 없이 리뷰를 맡고, 실행 테스트는 Claude가 맡는다.)
+| 에이전트 | 모델 | 역할 | 안내 파일 |
+|---|---|---|---|
+| Claude Code (팀장) | Claude Opus 5.5 | 요청 접수, 배분, 추적, 검증, 보고 (조율만) | `docs/agents/team-lead.md` |
+| Claude Code (개발) | Claude Opus 5.5 | 게임 제작: 설계, 구현, 통합, 리뷰·테스트 결과 반영 | `CLAUDE.md` |
+| Claude Code (테스터) | Claude Sonnet 5.5 | 실행 테스트, 스크린샷 증거, 버그 리포트 | `docs/agents/claude-tester.md` |
+| Gemini CLI | (Paseo에서 선택) | 픽셀 이펙트(VFX) 제작: pixelfx | `GEMINI.md` |
+| Codex | (Paseo에서 선택) | Godot 코드 리뷰·검수 (코드는 고치지 않음) | `AGENTS.md` |
+
+흐름: 팀장 배분 → 개발 구현·작업 브랜치 커밋 → 코드 리뷰(Codex)와 테스트(Claude 테스터) 병렬 → 개발 반영
+→ 팀장 검증 → 사용자 승인 후 main 병합. 작업 등록·상태 관리는 팀장이 한다.
 
 ## 다음 작업 1 (Claude) — 1차 플레이테스트 피드백 반영
 

@@ -56,4 +56,6 @@ Godot **4.7.2** 콘솔 빌드. 경로는 `project.yaml`의 `engine.path` (PATH�
 ## 끝나면
 
 `production/next-up.md`의 "테스트" 상태를 갱신하고, 리포트 경로와 FAIL 항목을 요약한다.
-커밋·푸시는 사용자가 시킬 때만 한다 (`test: ...`, `docs(qa): ...`).
+커밋은 팀장(또는 사용자)이 시킬 때 자기 작업 브랜치(`test/<task>`)에만 한다 (`test: ...`, `docs(qa): ...`,
+본문에 `Story: <task>`). `main` 병합·푸시는 하지 않는다. 일은 팀장이 브리프로 맡긴다 (`docs/agents/team-lead.md`).
+모델: Claude Sonnet 5.5 (`docs/agents/team-roster.md`).
