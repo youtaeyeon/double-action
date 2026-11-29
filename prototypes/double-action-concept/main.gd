@@ -1,6 +1,6 @@
 # PROTOTYPE - NOT FOR PRODUCTION
 # Question: 총잡이 하나를 P1(이동)·P2(조준·사격)가 나눠 조종하고 레벨업마다 각자 특성을 고르면 혼자보다 재미있는가?
-# Date: 2026-11-28
+# Date: 2026-11-28 (1차 플레이테스트 반영 2026-11-29, T-20261129-1)
 extends Node2D
 
 # --- placeholder palette (sand / sunset / dark silhouettes) ---
@@ -17,50 +17,124 @@ const C_BULLET := Color("fff2a8")
 const C_GEM := Color("5fd3c8")
 const C_HP := Color("c0392b")
 const C_GOLD := Color("f1c40f")
+const C_FOCUS := Color("ffb347")
+const C_DYNAMITE := Color("b03a2e")
+const C_BLAST := Color("ff9a3c")
 
+const VIEW := Vector2(1280, 720)
 const TILE := 64.0
 const CELL := 40.0
 const PLAYER_R := 12.0
 const ENEMY_R := 12.0
 const SPAWN_RADIUS := 780.0
 const MAX_ENEMIES := 350
-const CONTACT_DPS := 14.0
 
+# --- difficulty: grows linearly with run time t (seconds) ---
+const ENEMY_HP_BASE := 16.0
+const ENEMY_HP_GROWTH_SEC := 60.0      # enemy hp = 16 × (1 + t/60): 1:00 → 32, 5:00 → 96
+const FAST_HP_MULT := 0.6
+const CONTACT_DPS_BASE := 14.0
+const CONTACT_DPS_GROWTH_SEC := 150.0  # contact dps = 14 × (1 + t/150): 2:30 → 28, 5:00 → 42 (per enemy)
+const CONTACT_MAX_TOUCHING := 4
+
+# --- P1: body / movement ---
+const BASE_HP := 100.0
+const BASE_MOVE_SPEED := 170.0
+const BASE_PICKUP_R := 110.0
+const DASH_DIST := 140.0      # px travelled
+const DASH_TIME := 0.14       # s
+const DASH_COOLDOWN := 1.6    # s
+const DASH_IFRAME := 0.3      # s of contact immunity from dash start
+const DASH_CD_MIN := 0.5
+
+# --- P1: auto attacks (level 0 = not owned; each extra level adds the *_per_lv values) ---
+const BLADE = {"interval": 1.0, "radius": 72.0, "damage": 14.0,
+	"dmg_per_lv": 7.0, "radius_per_lv": 10.0, "interval_mult_per_lv": 0.9}
+const DYNAMITE = {"interval": 2.4, "range": 240.0, "flight": 0.55, "radius": 64.0, "damage": 28.0,
+	"dmg_per_lv": 6.0, "sticks_per_lv": 1}
+
+# --- P2: weapons. focus_max_mult and focus_time are independent per weapon. ---
+const WEAPONS = {
+	"revolver": {
+		"name": "리볼버",
+		"mag": 8,
+		"interval": 0.32,          # s between shots while LMB held
+		"reload": 1.2,             # s, auto-starts when the mag is empty
+		"damage": 10.0,
+		"bullet_speed": 560.0,
+		"bullet_life": 0.9,
+		"spread": 0.14,            # rad between pellets when "산탄" adds shots
+		"focus_max_mult": 1.5,     # damage multiplier at full focus
+		"focus_time": 1.5,         # s of RMB hold to reach full focus
+		"focus_min_aim_speed": 0.3, # crosshair speed ratio at full focus
+	},
+}
+const START_WEAPON := "revolver"
+const AIM_STICK_TURN := 14.0   # pad aim turn rate while focusing (scaled by aim speed ratio)
+const BOT_AIM_SPEED := 1500.0  # autotest crosshair px/s (scaled by aim speed ratio)
+
+# pool 0 = P1 (move / auto attacks), pool 1 = P2 (shooting)
 const TRAITS = [
-	{"id": "rate", "name": "속사", "desc": "연사 속도 +25%"},
-	{"id": "dmg", "name": "대구경 탄", "desc": "피해 +30%"},
-	{"id": "pierce", "name": "관통탄", "desc": "탄이 적 1명을 더 관통"},
-	{"id": "multi", "name": "산탄", "desc": "한 번에 탄 +1발"},
-	{"id": "boots", "name": "박차 장화", "desc": "이동 속도 +12%"},
-	{"id": "magnet", "name": "금속 탐지기", "desc": "경험치 줍는 범위 +40%"},
-	{"id": "heart", "name": "강철 심장", "desc": "최대 체력 +20, 즉시 20 회복"},
-	{"id": "barrel", "name": "긴 총열", "desc": "탄속 +25%, 사거리 +10%"},
-	{"id": "regen", "name": "위스키", "desc": "초당 체력 1 회복"},
+	{"id": "blade", "pool": 0, "name": "칼 베기", "desc": "주변 적을 주기적으로 벤다", "value": 1.0},
+	{"id": "dynamite", "pool": 0, "name": "다이너마이트", "desc": "근처 적에게 던진다 (+1개씩)", "value": 1.0},
+	{"id": "boots", "pool": 0, "name": "박차 장화", "desc": "이동 속도 +12%", "value": 1.12},
+	{"id": "dash", "pool": 0, "name": "가벼운 발놀림", "desc": "대시 쿨다운 -20%", "value": 0.8},
+	{"id": "magnet", "pool": 0, "name": "금속 탐지기", "desc": "경험치 줍는 범위 +40%", "value": 1.4},
+	{"id": "heart", "pool": 0, "name": "강철 심장", "desc": "최대 체력 +20, 즉시 20 회복", "value": 20.0},
+	{"id": "regen", "pool": 0, "name": "위스키", "desc": "초당 체력 1 회복", "value": 1.0},
+	{"id": "rate", "pool": 1, "name": "속사", "desc": "연사 간격 -20%", "value": 0.8},
+	{"id": "dmg", "pool": 1, "name": "대구경 탄", "desc": "총 피해 +30%", "value": 1.3},
+	{"id": "pierce", "pool": 1, "name": "관통탄", "desc": "탄이 적 1명을 더 관통", "value": 1.0},
+	{"id": "multi", "pool": 1, "name": "산탄", "desc": "한 번에 탄 +1발", "value": 1.0},
+	{"id": "barrel", "pool": 1, "name": "긴 총열", "desc": "탄속 +25%, 사거리 +10%", "value": 1.25, "value2": 1.1},
+	{"id": "reload", "pool": 1, "name": "빠른 장전", "desc": "재장전 시간 -20%", "value": 0.8},
 ]
+const OFFERS_2P := 3
+const OFFERS_1P_PER_POOL := 2
+const BOT_PICK_ORDER = ["dynamite", "blade", "reload", "multi", "rate", "dash", "heart", "dmg", "boots", "regen", "magnet", "pierce", "barrel"]
 
 var two_player := false
 var autotest := false
 var shot_dir := ""
 var font: SystemFont
 
-# player stats
+# P1 body
 var p_pos := Vector2.ZERO
 var p_hp := 100.0
 var p_max_hp := 100.0
 var move_speed := 170.0
-var fire_interval := 0.32
-var damage := 10.0
-var bullet_speed := 560.0
-var bullet_life := 0.9
-var pierce := 0
-var shots := 1
 var pickup_r := 110.0
 var regen := 0.0
+var last_move := Vector2.RIGHT
+var dash_t := 0.0
+var dash_dir := Vector2.RIGHT
+var dash_cd := 0.0
+var dash_cd_max := DASH_COOLDOWN
+var invuln := 0.0
+var blade_lv := 0
+var blade_cd := 0.0
+var dyn_lv := 0
+var dyn_cd := 0.0
 
-# run state
+# P2 gun
+var weapon_id := START_WEAPON
+var ammo := 0
+var reload_t := 0.0
+var fire_cd := 0.0
+var focus_t := 0.0
+var fire_interval_mult := 1.0
+var damage_mult := 1.0
+var reload_mult := 1.0
+var bullet_speed_mult := 1.0
+var bullet_life_mult := 1.0
+var pierce := 0
+var shots := 1
 var aim_dir := Vector2.RIGHT
 var aim_with_stick := false
-var fire_cd := 0.0
+var crosshair := VIEW / 2.0 + Vector2(120, 0)
+var last_warp := Vector2.ZERO
+
+# run state
 var run_time := 0.0
 var level := 1
 var xp := 0
@@ -69,6 +143,8 @@ var kills := 0
 var enemies: Array = []
 var bullets: Array = []
 var gems: Array = []
+var dynamites: Array = []
+var fx: Array = []
 var next_id := 0
 var spawn_cd := 0.0
 var dead := false
@@ -76,7 +152,7 @@ var picking := false
 var offers: Array = [[], []]
 var chosen: Array = [-1, -1]
 var pending_levels := 0
-var traits_taken: Array = [[], []]
+var traits_taken: Array = [[], []]  # trait indices, by pool (0 = P1, 1 = P2)
 var history: Array = []
 var hurt_flash := 0.0
 var muzzle := 0.0
@@ -114,18 +190,32 @@ func _ready() -> void:
 
 func reset_run() -> void:
 	p_pos = Vector2.ZERO
-	p_max_hp = 100.0
+	p_max_hp = BASE_HP
 	p_hp = p_max_hp
-	move_speed = 170.0
-	fire_interval = 0.32
-	damage = 10.0
-	bullet_speed = 560.0
-	bullet_life = 0.9
+	move_speed = BASE_MOVE_SPEED
+	pickup_r = BASE_PICKUP_R
+	regen = 0.0
+	last_move = Vector2.RIGHT
+	dash_t = 0.0
+	dash_cd = 0.0
+	dash_cd_max = DASH_COOLDOWN
+	invuln = 0.0
+	blade_lv = 0
+	blade_cd = 0.0
+	dyn_lv = 0
+	dyn_cd = 0.0
+	weapon_id = START_WEAPON
+	ammo = int(_wpn()["mag"])
+	reload_t = 0.0
+	fire_cd = 0.0
+	focus_t = 0.0
+	fire_interval_mult = 1.0
+	damage_mult = 1.0
+	reload_mult = 1.0
+	bullet_speed_mult = 1.0
+	bullet_life_mult = 1.0
 	pierce = 0
 	shots = 1
-	pickup_r = 110.0
-	regen = 0.0
-	fire_cd = 0.0
 	run_time = 0.0
 	level = 1
 	xp = 0
@@ -134,6 +224,8 @@ func reset_run() -> void:
 	enemies = []
 	bullets = []
 	gems = []
+	dynamites = []
+	fx = []
 	spawn_cd = 0.5
 	dead = false
 	picking = false
@@ -146,8 +238,15 @@ func _process(delta: float) -> void:
 	delta = minf(delta, 0.05)
 	if not dead and not picking:
 		_simulate(delta)
-	elif picking and autotest:
-		_autotest_pick(delta)
+	else:
+		if not autotest:
+			crosshair = get_viewport().get_mouse_position()
+			last_warp = crosshair
+		if picking and autotest:
+			_autotest_pick(delta)
+	var want := Input.MOUSE_MODE_HIDDEN if not dead and not picking else Input.MOUSE_MODE_VISIBLE
+	if Input.mouse_mode != want:
+		Input.mouse_mode = want
 	if autotest:
 		_autotest_tick()
 	cam.position = p_pos
@@ -159,22 +258,56 @@ func _simulate(delta: float) -> void:
 	run_time += delta
 	hurt_flash = maxf(0.0, hurt_flash - delta)
 	muzzle = maxf(0.0, muzzle - delta)
-	# P1: body
-	p_pos += _read_move() * move_speed * delta
-	# P2: gun
-	var firing := _read_aim_and_fire()
-	fire_cd -= delta
-	if firing and fire_cd <= 0.0:
-		fire_cd = fire_interval
-		_shoot()
+	_update_body(delta)
+	_update_gun(delta)
+	_update_p1_attacks(delta)
 	if regen > 0.0:
 		p_hp = minf(p_max_hp, p_hp + regen * delta)
 	_spawn(delta)
 	_update_enemies(delta)
 	_update_bullets(delta)
+	_update_dynamite(delta)
+	_collect_dead()
 	_update_gems(delta)
+	for f in fx:
+		f["t"] -= delta
+	fx = fx.filter(func(x): return x["t"] > 0.0)
 	if p_hp <= 0.0:
 		_die()
+
+
+# ---------------- weapon helpers ----------------
+
+func _wpn() -> Dictionary:
+	return WEAPONS[weapon_id]
+
+
+func _focus_ratio() -> float:
+	return clampf(focus_t / float(_wpn()["focus_time"]), 0.0, 1.0)
+
+
+func _focus_mult() -> float:
+	return 1.0 + (float(_wpn()["focus_max_mult"]) - 1.0) * _focus_ratio()
+
+
+func _aim_speed_factor() -> float:
+	return lerpf(1.0, float(_wpn()["focus_min_aim_speed"]), _focus_ratio())
+
+
+func _reload_total() -> float:
+	return float(_wpn()["reload"]) * reload_mult
+
+
+func _contact_dps() -> float:
+	return CONTACT_DPS_BASE * (1.0 + run_time / CONTACT_DPS_GROWTH_SEC)
+
+
+func _to_world(screen: Vector2) -> Vector2:
+	return get_canvas_transform().affine_inverse() * screen
+
+
+func _to_screen(world: Vector2) -> Vector2:
+	return get_canvas_transform() * world
 
 
 # ---------------- input ----------------
@@ -199,34 +332,53 @@ func _read_move() -> Vector2:
 	return v.limit_length(1.0)
 
 
-func _read_aim_and_fire() -> bool:
+## Updates aim_dir / crosshair and returns {"fire": bool, "focus": bool}.
+func _read_gun_input(delta: float) -> Dictionary:
+	var factor := _aim_speed_factor()
 	if autotest:
-		var t := _nearest_enemy()
-		if t >= 0:
-			var d: Vector2 = enemies[t]["pos"] - p_pos
-			aim_dir = d.normalized()
-			return true
-		return false
+		return _bot_gun(factor, delta)
 	var pads := Input.get_connected_joypads()
 	if pads.size() > 0:
 		var pad: int = pads[pads.size() - 1]
 		var s := Vector2(Input.get_joy_axis(pad, JOY_AXIS_RIGHT_X), Input.get_joy_axis(pad, JOY_AXIS_RIGHT_Y))
+		var lt := Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_LEFT) > 0.3
 		if s.length() > 0.35:
 			aim_with_stick = true
-			aim_dir = s.normalized()
-			return true
-		if aim_with_stick and Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_RIGHT) > 0.3:
-			return true
-	if not aim_with_stick:
-		var m := get_global_mouse_position() - p_pos
-		if m.length() > 4.0:
-			aim_dir = m.normalized()
-	return Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
+			var target := s.normalized()
+			if lt:
+				aim_dir = aim_dir.slerp(target, clampf(AIM_STICK_TURN * factor * delta, 0.0, 1.0)).normalized()
+			else:
+				aim_dir = target
+			crosshair = _to_screen(p_pos + aim_dir * 160.0)
+			return {"fire": true, "focus": lt}
+		if aim_with_stick:
+			crosshair = _to_screen(p_pos + aim_dir * 160.0)
+			return {"fire": Input.get_joy_axis(pad, JOY_AXIS_TRIGGER_RIGHT) > 0.3, "focus": lt}
+	var vp := get_viewport()
+	var focus := Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+	var real := vp.get_mouse_position()
+	if focus:
+		# virtual crosshair moves at `factor` of the mouse; the OS cursor is pinned to it
+		crosshair = (crosshair + (real - last_warp) * factor).clamp(Vector2.ZERO, VIEW)
+		last_warp = crosshair.round()
+		if real != last_warp:
+			vp.warp_mouse(last_warp)
+	else:
+		crosshair = real
+		last_warp = real
+	var m := _to_world(crosshair) - p_pos
+	if m.length() > 4.0:
+		aim_dir = m.normalized()
+	return {"fire": Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT), "focus": focus}
 
 
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		aim_with_stick = false
+	if event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_A:
+		var pads := Input.get_connected_joypads()
+		if pads.size() > 0 and event.device == pads[0]:
+			_try_dash()
 	if event is InputEventKey and event.pressed and not event.echo:
 		var k: int = event.physical_keycode
 		if k == KEY_F1:
@@ -234,26 +386,143 @@ func _input(event: InputEvent) -> void:
 			reset_run()
 		elif k == KEY_R and dead:
 			reset_run()
-		elif picking and (k == KEY_1 or k == KEY_2 or k == KEY_3):
+		elif k == KEY_SPACE:
+			_try_dash()
+		elif picking and k >= KEY_1 and k < KEY_1 + offers[0].size():
 			_pick(0, k - KEY_1)
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and picking:
 		var p := 1 if two_player else 0
 		var mp := ui.get_local_mouse_position()
-		for i in 3:
+		for i in offers[p].size():
 			if _card_rect(p, i).has_point(mp):
 				_pick(p, i)
 
 
-# ---------------- simulation ----------------
+# ---------------- simulation: P1 ----------------
+
+func _update_body(delta: float) -> void:
+	var mv := _read_move()
+	if mv.length() > 0.1:
+		last_move = mv.normalized()
+	dash_cd = maxf(0.0, dash_cd - delta)
+	invuln = maxf(0.0, invuln - delta)
+	if autotest and _bot_wants_dash():
+		_try_dash()
+	if dash_t > 0.0:
+		dash_t -= delta
+		p_pos += dash_dir * (DASH_DIST / DASH_TIME) * delta
+	else:
+		p_pos += mv * move_speed * delta
+
+
+func _try_dash() -> void:
+	if dead or picking or dash_cd > 0.0 or dash_t > 0.0:
+		return
+	dash_dir = last_move
+	dash_t = DASH_TIME
+	dash_cd = dash_cd_max
+	invuln = DASH_IFRAME
+	fx.append({"kind": "dust", "pos": p_pos, "t": 0.3, "max": 0.3})
+
+
+func _update_p1_attacks(delta: float) -> void:
+	if blade_lv > 0:
+		blade_cd -= delta
+		if blade_cd <= 0.0:
+			var extra := blade_lv - 1
+			var r: float = BLADE["radius"] + BLADE["radius_per_lv"] * extra
+			var dmg: float = BLADE["damage"] + BLADE["dmg_per_lv"] * extra
+			var reach2 := (r + ENEMY_R) * (r + ENEMY_R)
+			var hit := false
+			for e in enemies:
+				if e["hp"] > 0.0 and p_pos.distance_squared_to(e["pos"]) < reach2:
+					e["hp"] -= dmg
+					e["flash"] = 0.08
+					hit = true
+			if hit:
+				blade_cd = float(BLADE["interval"]) * pow(float(BLADE["interval_mult_per_lv"]), extra)
+				fx.append({"kind": "slash", "pos": p_pos, "r": r, "t": 0.18, "max": 0.18, "ang": last_move.angle()})
+	if dyn_lv > 0:
+		dyn_cd -= delta
+		if dyn_cd <= 0.0:
+			var rng: float = DYNAMITE["range"]
+			var cands: Array = []
+			for e in enemies:
+				if p_pos.distance_squared_to(e["pos"]) < rng * rng:
+					cands.append(e["pos"])
+			if cands.size() > 0:
+				dyn_cd = DYNAMITE["interval"]
+				var sticks: int = 1 + int(DYNAMITE["sticks_per_lv"]) * (dyn_lv - 1)
+				for k in sticks:
+					var target: Vector2 = cands[randi() % cands.size()]
+					dynamites.append({"from": p_pos, "to": target, "t": 0.0})
+
+
+func _update_dynamite(delta: float) -> void:
+	var flight: float = DYNAMITE["flight"]
+	var radius: float = DYNAMITE["radius"]
+	var dmg: float = DYNAMITE["damage"] + DYNAMITE["dmg_per_lv"] * (dyn_lv - 1)
+	var keep: Array = []
+	for d in dynamites:
+		d["t"] += delta
+		if d["t"] < flight:
+			keep.append(d)
+			continue
+		var at: Vector2 = d["to"]
+		var reach2 := (radius + ENEMY_R) * (radius + ENEMY_R)
+		for e in enemies:
+			if at.distance_squared_to(e["pos"]) < reach2:
+				e["hp"] -= dmg
+				e["flash"] = 0.08
+		fx.append({"kind": "boom", "pos": at, "r": radius, "t": 0.3, "max": 0.3})
+	dynamites = keep
+
+
+# ---------------- simulation: P2 ----------------
+
+func _update_gun(delta: float) -> void:
+	var inp := _read_gun_input(delta)
+	fire_cd -= delta
+	if reload_t > 0.0:
+		focus_t = 0.0
+		reload_t -= delta
+		if reload_t <= 0.0:
+			reload_t = 0.0
+			ammo = int(_wpn()["mag"])
+		return
+	# rule A: focus keeps charging while firing; resets on RMB release or reload start
+	if inp["focus"]:
+		focus_t += delta
+	else:
+		focus_t = 0.0
+	if inp["fire"] and fire_cd <= 0.0 and ammo > 0:
+		fire_cd = float(_wpn()["interval"]) * fire_interval_mult
+		_shoot()
+		ammo -= 1
+		if ammo <= 0:
+			_start_reload()
+
+
+func _start_reload() -> void:
+	reload_t = _reload_total()
+	focus_t = 0.0
+
 
 func _shoot() -> void:
+	var w := _wpn()
 	muzzle = 0.06
-	var spread := 0.14
+	var spread: float = w["spread"]
+	var dmg: float = float(w["damage"]) * damage_mult * _focus_mult()
+	var spd: float = float(w["bullet_speed"]) * bullet_speed_mult
+	var life: float = float(w["bullet_life"]) * bullet_life_mult
+	var fr := _focus_ratio()
 	for i in shots:
 		var ang := aim_dir.angle() + (i - (shots - 1) / 2.0) * spread
 		var d := Vector2.from_angle(ang)
-		bullets.append({"pos": p_pos + d * 22.0, "vel": d * bullet_speed, "life": bullet_life, "hit": []})
+		bullets.append({"pos": p_pos + d * 22.0, "vel": d * spd, "life": life, "hit": [], "dmg": dmg, "focus": fr})
 
+
+# ---------------- simulation: world ----------------
 
 func _spawn(delta: float) -> void:
 	spawn_cd -= delta
@@ -267,7 +536,7 @@ func _spawn(delta: float) -> void:
 	for i in count:
 		var pos := p_pos + Vector2.from_angle(randf() * TAU) * SPAWN_RADIUS
 		var fast := run_time > 60.0 and randf() < 0.25
-		var hp := (16.0 + run_time * 0.15) * (0.6 if fast else 1.0)
+		var hp := ENEMY_HP_BASE * (1.0 + run_time / ENEMY_HP_GROWTH_SEC) * (FAST_HP_MULT if fast else 1.0)
 		var spd := minf(115.0, 62.0 + run_time * 0.2) * (1.7 if fast else 1.0)
 		enemies.append({"id": next_id, "pos": pos, "hp": hp, "speed": spd, "fast": fast, "flash": 0.0})
 		next_id += 1
@@ -316,42 +585,39 @@ func _update_enemies(delta: float) -> void:
 		e["flash"] = maxf(0.0, float(e["flash"]) - delta)
 		if dist < ENEMY_R + PLAYER_R:
 			touching += 1
-	if touching > 0:
-		p_hp -= CONTACT_DPS * minf(touching, 4) * delta
+	if touching > 0 and invuln <= 0.0:
+		p_hp -= _contact_dps() * mini(touching, CONTACT_MAX_TOUCHING) * delta
 		hurt_flash = 0.12
 
 
 func _update_bullets(delta: float) -> void:
-	var killed := {}
 	var hit_r2 := (ENEMY_R + 4.0) * (ENEMY_R + 4.0)
 	for b in bullets:
 		b["pos"] += b["vel"] * delta
 		b["life"] -= delta
 		var bpos: Vector2 = b["pos"]
-		for i in enemies.size():
-			if killed.has(i):
-				continue
-			var e: Dictionary = enemies[i]
-			if b["hit"].has(e["id"]):
+		for e in enemies:
+			if e["hp"] <= 0.0 or b["hit"].has(e["id"]):
 				continue
 			if bpos.distance_squared_to(e["pos"]) < hit_r2:
-				e["hp"] -= damage
+				e["hp"] -= b["dmg"]
 				e["flash"] = 0.08
 				b["hit"].append(e["id"])
-				if e["hp"] <= 0.0:
-					killed[i] = true
 				if b["hit"].size() > pierce:
 					b["life"] = 0.0
 					break
 	bullets = bullets.filter(func(x): return x["life"] > 0.0)
-	if killed.size() > 0:
-		var keep: Array = []
-		for i in enemies.size():
-			if killed.has(i):
-				gems.append({"pos": enemies[i]["pos"], "pull": false})
-				kills += 1
-			else:
-				keep.append(enemies[i])
+
+
+func _collect_dead() -> void:
+	var keep: Array = []
+	for e in enemies:
+		if e["hp"] <= 0.0:
+			gems.append({"pos": e["pos"], "pull": false})
+			kills += 1
+		else:
+			keep.append(e)
+	if keep.size() != enemies.size():
 		enemies = keep
 
 
@@ -385,24 +651,35 @@ func _gain_xp(n: int) -> void:
 		_start_pick()
 
 
+# ---------------- level up ----------------
+
+func _draw_from_pool(pool: int, n: int) -> Array:
+	var ids: Array = []
+	for i in TRAITS.size():
+		if TRAITS[i]["pool"] == pool:
+			ids.append(i)
+	ids.shuffle()
+	return ids.slice(0, n)
+
+
 func _start_pick() -> void:
 	picking = true
 	auto_pick_timer = 0.0
-	var n := 2 if two_player else 1
-	for p in 2:
-		chosen[p] = -1 if p < n else 99
-		var pool := range(TRAITS.size())
-		pool.shuffle()
-		offers[p] = pool.slice(0, 3)
+	if two_player:
+		offers = [_draw_from_pool(0, OFFERS_2P), _draw_from_pool(1, OFFERS_2P)]
+		chosen = [-1, -1]
+	else:
+		offers = [_draw_from_pool(0, OFFERS_1P_PER_POOL) + _draw_from_pool(1, OFFERS_1P_PER_POOL), []]
+		chosen = [-1, 99]
 
 
 func _pick(p: int, i: int) -> void:
-	if not picking or chosen[p] != -1:
+	if not picking or chosen[p] != -1 or i < 0 or i >= offers[p].size():
 		return
 	chosen[p] = i
-	var perk: Dictionary = TRAITS[offers[p][i]]
-	_apply_perk(perk["id"])
-	traits_taken[p].append(perk["name"])
+	var idx: int = offers[p][i]
+	_apply_perk(idx)
+	traits_taken[int(TRAITS[idx]["pool"])].append(idx)
 	if chosen[0] != -1 and chosen[1] != -1:
 		pending_levels -= 1
 		if pending_levels > 0:
@@ -411,28 +688,57 @@ func _pick(p: int, i: int) -> void:
 			picking = false
 
 
-func _apply_perk(id: String) -> void:
-	match id:
-		"rate":
-			fire_interval *= 0.8
-		"dmg":
-			damage *= 1.3
-		"pierce":
-			pierce += 1
-		"multi":
-			shots += 1
+func _apply_perk(idx: int) -> void:
+	var perk: Dictionary = TRAITS[idx]
+	var v: float = perk["value"]
+	match perk["id"]:
+		"blade":
+			blade_lv += 1
+		"dynamite":
+			dyn_lv += 1
 		"boots":
-			move_speed *= 1.12
+			move_speed *= v
+		"dash":
+			dash_cd_max = maxf(DASH_CD_MIN, dash_cd_max * v)
 		"magnet":
-			pickup_r *= 1.4
+			pickup_r *= v
 		"heart":
-			p_max_hp += 20.0
-			p_hp = minf(p_max_hp, p_hp + 20.0)
-		"barrel":
-			bullet_speed *= 1.25
-			bullet_life *= 1.1
+			p_max_hp += v
+			p_hp = minf(p_max_hp, p_hp + v)
 		"regen":
-			regen += 1.0
+			regen += v
+		"rate":
+			fire_interval_mult *= v
+		"dmg":
+			damage_mult *= v
+		"pierce":
+			pierce += int(v)
+		"multi":
+			shots += int(v)
+		"barrel":
+			bullet_speed_mult *= v
+			bullet_life_mult *= float(perk["value2"])
+		"reload":
+			reload_mult *= v
+
+
+## Trait names for one pool, grouped in pick order: ["산탄 ×3", "속사"].
+func _grouped_traits(pool: int) -> Array:
+	var order: Array = []
+	var counts := {}
+	for idx in traits_taken[pool]:
+		if counts.has(idx):
+			counts[idx] += 1
+		else:
+			counts[idx] = 1
+			order.append(idx)
+	var out: Array = []
+	for idx in order:
+		var s: String = TRAITS[idx]["name"]
+		if counts[idx] > 1:
+			s += " ×%d" % counts[idx]
+		out.append(s)
+	return out
 
 
 func _die() -> void:
@@ -484,10 +790,33 @@ func _draw() -> void:
 		draw_rect(Rect2(ep + Vector2(-9, -10), Vector2(18, 22)), col)
 		draw_rect(Rect2(ep + Vector2(-12, -14), Vector2(24, 4)), col)
 		draw_rect(Rect2(ep + Vector2(-6, -20), Vector2(12, 7)), col)
+	var flight: float = DYNAMITE["flight"]
+	for d in dynamites:
+		var k: float = d["t"] / flight
+		var from: Vector2 = d["from"]
+		var dp := from.lerp(d["to"], k) + Vector2(0, -sin(k * PI) * 50.0)
+		draw_set_transform(dp, k * TAU * 2.0)
+		draw_rect(Rect2(-3, -8, 6, 16), C_DYNAMITE)
+		draw_rect(Rect2(-1, -12, 2, 4), C_GOLD)
+		draw_set_transform(Vector2.ZERO)
+	for f in fx:
+		var a: float = f["t"] / f["max"]
+		var fp: Vector2 = f["pos"]
+		match f["kind"]:
+			"slash":
+				var ang: float = f["ang"]
+				draw_arc(fp, f["r"], ang - 1.2 + (1.0 - a) * 2.4, ang + 1.2 + (1.0 - a) * 2.4, 24, Color(1, 1, 1, a), 5.0)
+				draw_arc(fp, f["r"], 0.0, TAU, 48, Color(1, 1, 1, a * 0.3), 2.0)
+			"boom":
+				draw_circle(fp, f["r"] * (1.2 - a * 0.4), Color(C_BLAST, a * 0.6))
+				draw_arc(fp, f["r"], 0.0, TAU, 40, Color(1, 0.9, 0.6, a), 3.0)
+			"dust":
+				draw_circle(fp, 10.0 + (1.0 - a) * 14.0, Color(0.55, 0.42, 0.3, a * 0.6))
 	for b in bullets:
 		var bp: Vector2 = b["pos"]
 		var bv: Vector2 = b["vel"]
-		draw_line(bp - bv.normalized() * 8.0, bp, C_BULLET, 3.0)
+		var fr: float = b["focus"]
+		draw_line(bp - bv.normalized() * (8.0 + fr * 8.0), bp, C_BULLET.lerp(C_FOCUS, fr), 3.0 + fr * 3.0)
 	_draw_player()
 
 
@@ -500,13 +829,22 @@ func _draw_cactus(base: Vector2) -> void:
 
 
 func _draw_player() -> void:
+	if dash_t > 0.0:
+		for i in 3:
+			var ghost := p_pos - dash_dir * (i + 1) * 14.0
+			draw_rect(Rect2(ghost + Vector2(-9, -10), Vector2(18, 24)), Color(C_PLAYER, 0.35 - i * 0.1))
 	var body := C_PLAYER
 	if hurt_flash > 0.0:
 		body = Color("ff8a7a")
+	if invuln > 0.0:
+		body = Color(body, 0.55)
 	draw_rect(Rect2(p_pos + Vector2(-9, -10), Vector2(18, 24)), body)
 	draw_rect(Rect2(p_pos + Vector2(-14, -14), Vector2(28, 5)), C_HAT)
 	draw_rect(Rect2(p_pos + Vector2(-7, -21), Vector2(14, 8)), C_HAT)
 	var tip := p_pos + aim_dir * 24.0
+	if focus_t > 0.0:
+		var fr := _focus_ratio()
+		draw_line(tip, tip + aim_dir * 320.0, Color(C_FOCUS, 0.2 + 0.5 * fr), 1.0 + fr)
 	draw_line(p_pos + aim_dir * 6.0, tip, C_GUN, 5.0)
 	if muzzle > 0.0:
 		var side := aim_dir.orthogonal() * 5.0
@@ -525,10 +863,9 @@ func _fmt_time(t: float) -> String:
 
 
 func _card_rect(p: int, i: int) -> Rect2:
-	var x := 460.0
 	if two_player:
-		x = 100.0 if p == 0 else 820.0
-	return Rect2(x, 220.0 + i * 112.0, 360.0, 96.0)
+		return Rect2(260.0 if p == 0 else 680.0, 220.0 + i * 112.0, 340.0, 96.0)
+	return Rect2(460.0, 196.0 + i * 104.0, 360.0, 92.0)
 
 
 func _draw_ui() -> void:
@@ -537,17 +874,71 @@ func _draw_ui() -> void:
 	ui.draw_rect(Rect2(20, 24, 260, 18), Color(0, 0, 0, 0.5))
 	ui.draw_rect(Rect2(20, 24, 260.0 * p_hp / p_max_hp, 18), C_HP)
 	_text(Vector2(26, 39), "HP %d / %d" % [ceili(p_hp), int(p_max_hp)], 15)
-	_text(Vector2(20, 72), "레벨 %d    처치 %d" % [level, kills], 20)
+	# dash cooldown
+	var dash_ready := 1.0 - dash_cd / dash_cd_max
+	ui.draw_rect(Rect2(20, 48, 120, 8), Color(0, 0, 0, 0.5))
+	ui.draw_rect(Rect2(20, 48, 120.0 * dash_ready, 8), C_PLAYER if dash_cd <= 0.0 else Color(0.6, 0.55, 0.45))
+	_text(Vector2(148, 58), "대시 [Space]" if dash_cd <= 0.0 else "대시 %.1f" % dash_cd, 13)
+	_text(Vector2(20, 84), "레벨 %d    처치 %d" % [level, kills], 20)
 	_text(Vector2(0, 50), _fmt_time(run_time), 30, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 1280.0)
-	var mode := "2인 — P1 이동(WASD) · P2 조준·사격(마우스)" if two_player else "1인 — 이동(WASD) + 조준·사격(마우스)"
+	_text(Vector2(0, 40), "적 체력 ×%.2f · 접촉 피해 %.0f/s" % [1.0 + run_time / ENEMY_HP_GROWTH_SEC, _contact_dps()], 14, Color(1, 1, 1, 0.8), HORIZONTAL_ALIGNMENT_RIGHT, 1260.0)
+	var mode := "2인 — P1 이동 WASD·대시 Space · P2 좌클릭 사격·우클릭 정조준" if two_player else "1인 — WASD 이동·Space 대시 · 좌클릭 사격·우클릭 정조준"
 	_text(Vector2(20, 704), mode + "      [F1] 1인/2인 전환", 16)
-	var lines := ["P1: " + ", ".join(traits_taken[0]), "P2: " + ", ".join(traits_taken[1])] if two_player else ["특성: " + ", ".join(traits_taken[0])]
-	for li in lines.size():
-		_text(Vector2(0, 40 + li * 22), lines[li], 15, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, 1260.0)
+	_draw_ammo()
+	if not picking and not dead:
+		_draw_crosshair()
 	if picking:
 		_draw_pick()
 	if dead:
 		_draw_dead()
+
+
+func _draw_ammo() -> void:
+	var w := _wpn()
+	var mag: int = w["mag"]
+	var x0 := 1260.0 - mag * 14.0
+	_text(Vector2(0, 662), w["name"], 16, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, 1260.0)
+	for i in mag:
+		var full := reload_t <= 0.0 and i < ammo
+		ui.draw_rect(Rect2(x0 + i * 14.0, 670, 10, 18), C_BULLET if full else Color(0, 0, 0, 0.45))
+		ui.draw_rect(Rect2(x0 + i * 14.0, 670, 10, 18), Color(0, 0, 0, 0.8), false, 1.0)
+	if reload_t > 0.0:
+		var k := 1.0 - reload_t / _reload_total()
+		ui.draw_rect(Rect2(x0, 692, mag * 14.0 - 4.0, 5), Color(0, 0, 0, 0.5))
+		ui.draw_rect(Rect2(x0, 692, (mag * 14.0 - 4.0) * k, 5), Color.WHITE)
+		_text(Vector2(0, 686), "재장전", 15, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT, x0 - 8.0)
+
+
+func _draw_crosshair() -> void:
+	var c := crosshair
+	var fr := _focus_ratio()
+	var gap := lerpf(12.0, 5.0, fr)
+	var col := Color.WHITE.lerp(C_FOCUS, fr)
+	for d in [Vector2.RIGHT, Vector2.LEFT, Vector2.UP, Vector2.DOWN]:
+		ui.draw_line(c + d * gap, c + d * (gap + 9.0), Color(0, 0, 0, 0.8), 4.0)
+		ui.draw_line(c + d * gap, c + d * (gap + 9.0), col, 2.0)
+	if reload_t > 0.0:
+		var k := 1.0 - reload_t / _reload_total()
+		ui.draw_arc(c, 26.0, -PI / 2.0, -PI / 2.0 + TAU, 40, Color(0, 0, 0, 0.4), 4.0)
+		ui.draw_arc(c, 26.0, -PI / 2.0, -PI / 2.0 + TAU * k, 40, Color.WHITE, 3.0)
+		_text(c + Vector2(-30, 46), "재장전", 14)
+	else:
+		_text(c + Vector2(14, 26), str(ammo), 14, Color(1, 1, 1, 0.9))
+		if focus_t > 0.0:
+			ui.draw_arc(c, 24.0, -PI / 2.0, -PI / 2.0 + TAU, 40, Color(0, 0, 0, 0.4), 4.0)
+			ui.draw_arc(c, 24.0, -PI / 2.0, -PI / 2.0 + TAU * fr, 40, C_FOCUS, 3.0 + fr * 2.0)
+			_text(c + Vector2(28, -16), "×%.2f" % _focus_mult(), 15, C_FOCUS)
+
+
+func _draw_trait_list(pool: int, rect: Rect2, header: String) -> void:
+	ui.draw_rect(rect, Color(0.1, 0.07, 0.06, 0.8))
+	ui.draw_rect(rect, Color(0.85, 0.7, 0.5, 0.6), false, 2.0)
+	_text(rect.position + Vector2(14, 28), header, 18, C_GOLD)
+	var names := _grouped_traits(pool)
+	if names.is_empty():
+		_text(rect.position + Vector2(14, 60), "(아직 없음)", 16, Color(1, 1, 1, 0.5))
+	for i in names.size():
+		_text(rect.position + Vector2(14, 60 + i * 26), names[i], 17)
 
 
 func _draw_pick() -> void:
@@ -556,6 +947,8 @@ func _draw_pick() -> void:
 	_text(Vector2(0, 130), title, 34, C_GOLD, HORIZONTAL_ALIGNMENT_CENTER, 1280.0)
 	if pending_levels > 1:
 		_text(Vector2(0, 170), "남은 레벨업 %d" % (pending_levels - 1), 18, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, 1280.0)
+	_draw_trait_list(0, Rect2(20, 200, 220, 420), "P1 획득 특성" if two_player else "이동 특성")
+	_draw_trait_list(1, Rect2(1040, 200, 220, 420), "P2 획득 특성" if two_player else "조준 특성")
 	var n := 2 if two_player else 1
 	var mp := ui.get_local_mouse_position()
 	for p in n:
@@ -563,7 +956,8 @@ func _draw_pick() -> void:
 		if two_player:
 			var header := "P1 (이동) — 숫자키 1 · 2 · 3" if p == 0 else "P2 (조준) — 마우스 클릭"
 			_text(Vector2(r0.position.x, r0.position.y - 16), header, 20)
-		for i in 3:
+		var count: int = offers[p].size()
+		for i in count:
 			var r := _card_rect(p, i)
 			var perk: Dictionary = TRAITS[offers[p][i]]
 			var bg := Color(0.16, 0.11, 0.09, 0.95)
@@ -582,7 +976,10 @@ func _draw_pick() -> void:
 			_text(r.position + Vector2(16, 38), perk["name"], 24, C_GOLD)
 			_text(r.position + Vector2(16, 72), perk["desc"], 17)
 			_text(r.position + Vector2(0, 38), key_hint, 18, Color(1, 1, 1, 0.6), HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 14.0)
-		if chosen[p] != -1:
+			if not two_player:
+				var tag := "이동" if int(perk["pool"]) == 0 else "조준"
+				_text(r.position + Vector2(0, 74), tag, 14, C_GEM if int(perk["pool"]) == 0 else C_FOCUS, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 14.0)
+		if chosen[p] != -1 and two_player:
 			_text(Vector2(r0.position.x, r0.position.y + 3 * 112 + 10), "선택 완료 — 상대를 기다리는 중", 18, C_GEM)
 
 
@@ -617,12 +1014,53 @@ func _bot_move() -> Vector2:
 	return (away.normalized() * 0.8 + seek * 0.6).limit_length(1.0)
 
 
+func _bot_wants_dash() -> bool:
+	if dash_cd > 0.0 or run_time < 5.0:
+		return false
+	if not shots_taken.has("06-dash"):
+		return true
+	var t := _nearest_enemy()
+	return t >= 0 and p_pos.distance_to(enemies[t]["pos"]) < 60.0
+
+
+## Bot P2: crosshair chases the nearest enemy at a speed scaled by focus; focuses 3.5 s of every 7 s.
+func _bot_gun(factor: float, delta: float) -> Dictionary:
+	var t := _nearest_enemy()
+	if t >= 0:
+		crosshair = crosshair.move_toward(_to_screen(enemies[t]["pos"]), BOT_AIM_SPEED * factor * delta)
+	var m := _to_world(crosshair) - p_pos
+	if m.length() > 4.0:
+		aim_dir = m.normalized()
+	return {"fire": t >= 0, "focus": fmod(run_time, 7.0) >= 3.5}
+
+
+func _bot_choice(p: int) -> int:
+	var best := 0
+	var best_score := INF
+	for i in offers[p].size():
+		var idx: int = offers[p][i]
+		var rank := BOT_PICK_ORDER.find(TRAITS[idx]["id"])
+		var pool: int = TRAITS[idx]["pool"]
+		var score: float = float(rank) + traits_taken[pool].count(idx) * 3.0 + traits_taken[pool].size() * 2.0
+		if score < best_score:
+			best_score = score
+			best = i
+	return best
+
+
+func _traits_total() -> int:
+	return traits_taken[0].size() + traits_taken[1].size()
+
+
 func _autotest_pick(delta: float) -> void:
 	auto_pick_timer += delta
-	if auto_pick_timer > 1.0 and shots_taken.has("02-levelup"):
-		_pick(0, 0)
-		if two_player:
-			_pick(1, 1)
+	if auto_pick_timer < 1.0 or not shots_taken.has("02-levelup"):
+		return
+	if _traits_total() >= 3 and not shots_taken.has("03-levelup-traits"):
+		return
+	_pick(0, _bot_choice(0))
+	if two_player:
+		_pick(1, _bot_choice(1))
 
 
 func _autotest_tick() -> void:
@@ -630,12 +1068,27 @@ func _autotest_tick() -> void:
 		_snap("01-early")
 	if picking and auto_pick_timer > 0.4 and not shots_taken.has("02-levelup"):
 		_snap("02-levelup")
-	if run_time >= 30.0 and not shots_taken.has("03-mid"):
-		_snap("03-mid")
-	if run_time >= 34.0 and not dead:
+	if picking and auto_pick_timer > 0.4 and _traits_total() >= 3 and not shots_taken.has("03-levelup-traits"):
+		_snap("03-levelup-traits")
+	if not picking and not dead:
+		if reload_t > 0.0 and reload_t < _reload_total() * 0.6 and run_time > 2.0 and not shots_taken.has("04-reload"):
+			_snap("04-reload")
+		if _focus_ratio() >= 1.0 and not shots_taken.has("05-focus"):
+			_snap("05-focus")
+		if dash_t > 0.0 and not shots_taken.has("06-dash"):
+			_snap("06-dash")
+		if (blade_lv > 0 or dyn_lv > 0) and not shots_taken.has("07-p1-attacks"):
+			var kinds := {}
+			for f in fx:
+				kinds[f["kind"]] = true
+			if kinds.has("boom") or (dyn_lv == 0 and kinds.has("slash")):
+				_snap("07-p1-attacks")
+	if run_time >= 30.0 and not shots_taken.has("08-mid"):
+		_snap("08-mid")
+	if run_time >= 60.0 and not dead:
 		p_hp = 0.0
-	if dead and not shots_taken.has("04-dead"):
-		_snap("04-dead", true)
+	if dead and not shots_taken.has("09-dead"):
+		_snap("09-dead", true)
 
 
 func _snap(label: String, quit_after := false) -> void:
