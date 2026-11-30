@@ -180,3 +180,83 @@ ElevenLabs Starter(유료), 12종 × 2개. 모델 `eleven_text_to_sound_v3`, `pr
 
 리볼버 두 채택본의 원본 RMS 차이는 9 dB다. 교대 재생 시 1번을 0 dB, 2번을 −9 dB에서 비교하는 것을 권한다. 해머는 충전 시작 시 한 번 울리고, 유지 중에만 charge_loop를 재생하며, 해제 순간 루프를 끊고 charged_fire로 이어간다.
 
+
+## 2026-11-30 T-37 · 짧고 건조한 전투 믹스
+
+ElevenLabs Starter(유료), eleven_text_to_sound_v3, prompt_influence=0.38. 일반 후보는 0.5초, charge_loop만 1초·loop=true. 사전 견적 105크레딧, 생성 레코드 합계 35크레딧. 계정 18,786 → 18,825 (+39), 누적 1,416, 잔여 8,584크레딧. 후보는 _candidates/t37_*.mp3에 보존했다.
+
+| 후보 | 프롬프트 원문 | 실제 비용(반올림) | 계정 전→직후 | ActMs | RMS | 채택 |
+|---|---|---:|---|---:|---:|---|
+| revolver_fire_1_a | Single tight close revolver gunshot, instant metal crack fused with saturated compressed 150 Hz bass punch, dry 260ms decay. Close studio isolation. | 1.6667 | 18786 → 18786 | 18 | -49.9 | — |
+| revolver_fire_1_b | Single tight close revolver gunshot, instant metal crack fused with saturated compressed 150 Hz bass punch, dry 260ms decay. Dry direct signal, no reflections. | 1.6667 | 18786 → 18786 | 45 | -50.9 | — |
+| revolver_fire_1_c | Single tight close revolver gunshot, instant metal crack fused with saturated compressed 150 Hz bass punch, dry 260ms decay. No room tone, echo or reverb. | 1.6667 | 18786 → 18786 | 192 | -44 | 예 |
+| revolver_fire_2_a | Single tight close revolver gunshot, instant steel snap over saturated compressed 150 Hz bass punch, dry 270ms decay. Close studio isolation. | 1.6667 | 18786 → 18786 | 221 | -39.7 | 예 |
+| revolver_fire_2_b | Single tight close revolver gunshot, instant steel snap over saturated compressed 150 Hz bass punch, dry 270ms decay. Dry direct signal, no reflections. | 1.6667 | 18786 → 18786 | 212 | -41.2 | — |
+| revolver_fire_2_c | Single tight close revolver gunshot, instant steel snap over saturated compressed 150 Hz bass punch, dry 270ms decay. No room tone, echo or reverb. | 1.6667 | 18786 → 18786 | 58 | -51.1 | — |
+| charged_fire_a | One heavy arcade shotgun-like blast, instantaneous hard crack and huge compressed 110 Hz punch, dense saturated body stops within 400ms. Close studio isolation. | 1.6667 | 18786 → 18800 | 360 | -27.1 | — |
+| charged_fire_b | One heavy arcade shotgun-like blast, instantaneous hard crack and huge compressed 110 Hz punch, dense saturated body stops within 400ms. Dry direct signal, no reflections. | 1.6667 | 18800 → 18800 | 373 | -19.9 | — |
+| charged_fire_c | One heavy arcade shotgun-like blast, instantaneous hard crack and huge compressed 110 Hz punch, dense saturated body stops within 400ms. No room tone, echo or reverb. | 1.6667 | 18800 → 18800 | 480 | -17 | 예 |
+| enemy_hit_1_a | Single understated dry cloth hit tick, light upper-mid tap lasting 70 milliseconds, high-pass at 300 Hz, no bass. Close studio isolation. | 1.6667 | 18800 → 18800 | 107 | -28.3 | — |
+| enemy_hit_1_b | Single understated dry cloth hit tick, light upper-mid tap lasting 70 milliseconds, high-pass at 300 Hz, no bass. Dry direct signal, no reflections. | 1.6667 | 18800 → 18808 | 107 | -30.9 | 예 |
+| enemy_hit_1_c | Single understated dry cloth hit tick, light upper-mid tap lasting 70 milliseconds, high-pass at 300 Hz, no bass. No room tone, echo or reverb. | 1.6667 | 18808 → 18808 | 194 | -26.7 | — |
+| enemy_hit_2_a | Single understated dry leather hit tick, light upper-mid flick lasting 75 milliseconds, high-pass at 300 Hz, no bass. Close studio isolation. | 1.6667 | 18808 → 18808 | 33 | -36.7 | — |
+| enemy_hit_2_b | Single understated dry leather hit tick, light upper-mid flick lasting 75 milliseconds, high-pass at 300 Hz, no bass. Dry direct signal, no reflections. | 1.6667 | 18808 → 18808 | 11 | -47 | — |
+| enemy_hit_2_c | Single understated dry leather hit tick, light upper-mid flick lasting 75 milliseconds, high-pass at 300 Hz, no bass. No room tone, echo or reverb. | 1.6667 | 18808 → 18808 | 56 | -43.3 | 예 |
+| charge_loop_a | Seamless faint narrow steel tension tone, sparse high-frequency grain, thin airy sustain, no percussive attacks or bass. Close studio isolation. | 3.3333 | 18808 → 18808 | 116 | -37.3 | — |
+| charge_loop_b | Seamless faint narrow steel tension tone, sparse high-frequency grain, thin airy sustain, no percussive attacks or bass. Dry direct signal, no reflections. | 3.3333 | 18808 → 18819 | 111 | -43.7 | 예 |
+| charge_loop_c | Seamless faint narrow steel tension tone, sparse high-frequency grain, thin airy sustain, no percussive attacks or bass. No room tone, echo or reverb. | 3.3333 | 18819 → 18819 | 120 | -35.8 | — |
+
+리볼버는 1-C, 2-A의 즉시 시작하는 크랙을 사용했다. 두 후보에 각각 +22/+20 dB 입력 게인과 같은 144 Hz 감쇠 펀치, 초동 클릭, tanh 포화, 290ms 컷을 적용했다. 충전 사격 C는 저역이 가장 강해 109 Hz 감쇠 펀치를 보강하고 포화 뒤 480ms에서 끝냈다. 피격 1-B와 2-C는 340 Hz 하이패스 두 단계와 85ms 컷·마지막 15ms 페이드를 적용했다. 충전 루프 B는 가장 낮은 RMS의 원본을 사용했다. 레퍼런스 직접 청취 및 게임 안에서의 합산 재생은 미검증이다.
+
+### 정식 음원 측정
+
+T-34와 동일한 모노 44.1 kHz 측정. 시작은 −35 dBFS 첫 통과 시각, ActMs는 첫 통과부터 마지막 통과까지다. 레벨과 FFT 대역별 에너지는 dBFS다.
+
+| 파일 | 버전 | 시작 ms | ActMs | Peak | RMS | 100–200 Hz | <250 Hz | 250–2k | 2–6k | >6k |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| revolver_fire_1 | T-34 | 0 | 501 | -13.4 | -33 | -46.2 | -42.9 | -33.8 | -44.6 | -66.6 |
+| revolver_fire_1 | T-37 | 0 | 282 | -1 | -13.9 | -17.8 | -17.4 | -17 | -26.8 | -51.3 |
+| revolver_fire_2 | T-34 | 0 | 614 | -2.4 | -24 | -37.9 | -34.4 | -25 | -33.8 | -51.6 |
+| revolver_fire_2 | T-37 | 0 | 284 | -0.9 | -12.6 | -17.5 | -16.6 | -15.1 | -26.8 | -50.5 |
+| charged_fire | T-34 | 0 | 503 | -1.6 | -24.9 | -37.7 | -32 | -28 | -31 | -37.2 |
+| charged_fire | T-37 | 0 | 450 | -1.6 | -10.7 | -15.3 | -12.1 | -18.1 | -21.7 | -28.5 |
+| enemy_hit_1 | T-34 | 134 | 103 | -3.2 | -28.8 | -39.1 | -35.9 | -30.8 | -37.4 | -42.7 |
+| enemy_hit_1 | T-37 | 10 | 66 | -6.6 | -25.2 | -63.5 | -56.8 | -26.1 | -32.6 | -47.1 |
+| enemy_hit_2 | T-34 | 55 | 111 | -7.3 | -27.2 | -32.5 | -29.2 | -32 | -41 | -47.8 |
+| enemy_hit_2 | T-37 | 0 | 56 | -19.4 | -40.1 | -69.3 | -65.1 | -40.7 | -50.2 | -57.6 |
+| charge_loop | T-34 | 0 | 1200 | -7.2 | -24.1 | -57.9 | -52.7 | -49 | -29.8 | -25.6 |
+| charge_loop | T-37 | 653 | 111 | -20.1 | -43.7 | -54.2 | -49.2 | -55.9 | -51.4 | -46.8 |
+
+### 개발 적용용 volume_db
+
+재생기 게인이며, 예상 RMS는 정식 파일의 모노 전체 RMS에 해당 게인을 더한 값이다. 교체하지 않은 기타 이벤트는 기존 SOUND-LOG의 권장값을 유지했다. 충전 사격 +1 dB에서 단독 모노 예상 피크는 −0.6 dBFS다.
+
+| 파일명 | volume_db | 예상 RMS (dBFS) |
+|---|---:|---:|
+| revolver_fire_1.mp3 | 0 | -13.9 |
+| revolver_fire_2.mp3 | 0 | -12.6 |
+| charged_fire.mp3 | +1 | -9.7 |
+| enemy_hit_1.mp3 | -12 | -37.2 |
+| enemy_hit_2.mp3 | -10 | -50.1 |
+| charge_loop.mp3 | -14 | -57.7 |
+| hammer_cock.mp3 | -3 | -32.9 |
+| reload.mp3 | -3 | -33.4 |
+| empty_click.mp3 | -5 | -31.8 |
+| dash.mp3 | +2 | -31.6 |
+| knife_slash.mp3 | -4 | -27.2 |
+| dynamite_throw.mp3 | +4 | -39.1 |
+| dynamite_blast.mp3 | -5 | -25.4 |
+| enemy_down.mp3 | -1 | -31.4 |
+| sniper_aim.mp3 | +5 | -31.0 |
+| sniper_fire.mp3 | +12 | -23.1 |
+| bomber_fuse.mp3 | +5 | -30.6 |
+| enemy_blast.mp3 | +5 | -26.9 |
+| charger_warn.mp3 | +4 | -30.0 |
+| player_hit.mp3 | -3 | -27.5 |
+| low_heart_loop.mp3 | -12 | -34.1 |
+| level_up.mp3 | -4 | -32.6 |
+| card_select.mp3 | +2 | -41.2 |
+| xp_pickup.mp3 | -10 | -33.2 |
+| menu_move.mp3 | +2 | -34.0 |
+| menu_select.mp3 | +8 | -33.5 |
+
