@@ -277,3 +277,5 @@ ElevenLabs Starter(유료), eleven_text_to_sound_v3. 각 후보 duration_seconds
 | pistol_08_whip_split.mp3 | 18839 → 18839 | 1⅔ |
 | pistol_09_rivet_bark.mp3 | 18841 → 18841 | 1⅔ |
 | pistol_10_brass_buzz.mp3 | 18841 → 18841 | 1⅔ |
+
+03(room slap)·06(arcade clap)은 사용자 거절(2026-11-30)로 권총 발사음 후보에서 제외했다. 향후 권총 프롬프트에서는 좁은 방의 벽 반사(slap)가 주가 되는 소리, 납작한 아케이드 박수(clap)형 소리, 과도한 압축(hyper-compression)으로 어택과 몸통의 대비가 사라진 소리를 금지한다.
