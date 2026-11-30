@@ -1,7 +1,7 @@
 extends Node
 
 const VOLUME_DB := {
-	"revolver_fire_1": -4, "revolver_fire_2": -7, "charged_fire": -5, "charge_loop": 5,
+	"hammer_cock": 0, "revolver_fire_1": 0, "revolver_fire_2": -9, "charged_fire": -5, "charge_loop": 5,
 	"reload": -3, "empty_click": -5, "dash": 2, "knife_slash": -4,
 	"dynamite_throw": 4, "dynamite_blast": -5, "enemy_hit_1": 5, "enemy_hit_2": 10,
 	"enemy_down": -1, "sniper_aim": 5, "sniper_fire": 12, "bomber_fuse": 5,
@@ -9,8 +9,9 @@ const VOLUME_DB := {
 	"level_up": -4, "card_select": 2, "xp_pickup": -10, "menu_move": 2, "menu_select": 8,
 }
 const VARIANTS := {"enemy_hit": ["enemy_hit_1", "enemy_hit_2"], "revolver_fire": ["revolver_fire_1", "revolver_fire_2"]}
-const LIMITS := {"enemy_hit": 4, "enemy_down": 4, "xp_pickup": 3, "revolver_fire": 2}
+const LIMITS := {"enemy_hit": 4, "enemy_down": 4, "xp_pickup": 3, "revolver_fire": 3}
 const INTERVAL_MS := {"enemy_hit": 35, "enemy_down": 50, "xp_pickup": 40, "revolver_fire": 30}
+const REVOLVER_FADE_SEC := 0.05
 const DEFAULT_LIMIT := 2
 const DEFAULT_INTERVAL_MS := 35
 const LOOP_KEYS := ["charge_loop", "low_heart_loop"]
@@ -25,6 +26,8 @@ var pools := {}
 var last_play := {}
 var variant_index := {}
 var played_frame := {}
+var revolver_order: Array[AudioStreamPlayer] = []
+var tail_fades := {}
 var music := AudioStreamPlayer.new()
 var fade: Tween
 var log_events := false
@@ -78,6 +81,36 @@ func _voice(group: String, limit: int) -> AudioStreamPlayer:
 	return voice
 
 
+func _revolver_voice() -> AudioStreamPlayer:
+	var voice := _voice("revolver_fire", LIMITS["revolver_fire"])
+	if not voice:
+		voice = revolver_order.front()
+	revolver_order.erase(voice)
+	if tail_fades.has(voice):
+		tail_fades[voice].kill()
+		tail_fades.erase(voice)
+	for old in revolver_order:
+		if old.playing and not tail_fades.has(old):
+			var tween := create_tween()
+			tail_fades[old] = tween
+			tween.tween_property(old, "volume_db", -80.0, REVOLVER_FADE_SEC)
+			tween.tween_callback(old.stop)
+			break
+	revolver_order.append(voice)
+	return voice
+
+
+# Each accepted input transition must sound, including quick successive taps.
+func charge_event(key: String, t: float) -> void:
+	var voice := _voice(key, 1)
+	if not voice:
+		voice = pools[key][0]
+	voice.stream = streams[key]
+	voice.volume_db = VOLUME_DB[key]
+	voice.play()
+	_log(t, key, voice.volume_db)
+
+
 func play_cue(group: String, t: float, distance := 0.0) -> void:
 	var now := Time.get_ticks_msec()
 	var frame := Engine.get_process_frames()
@@ -85,7 +118,7 @@ func play_cue(group: String, t: float, distance := 0.0) -> void:
 		return
 	if now - int(last_play.get(group, -10000)) < int(INTERVAL_MS.get(group, DEFAULT_INTERVAL_MS)):
 		return
-	var voice := _voice(group, LIMITS.get(group, DEFAULT_LIMIT))
+	var voice := _revolver_voice() if group == "revolver_fire" else _voice(group, LIMITS.get(group, DEFAULT_LIMIT))
 	if not voice:
 		return
 	var key := group

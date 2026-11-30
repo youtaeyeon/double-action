@@ -856,6 +856,8 @@ func _update_gun(delta: float) -> void:
 		return
 	if held and not charging and ammo > 0 and pending_charge < 0.0:
 		charging = true
+		sound.charge_event("hammer_cock", run_time)
+		sound.set_loop("charge_loop", true, run_time)
 		focus_t = 0.0
 		_log("CHARGE start t=%.2f%s" % [run_time, "" if pressed_edge else " (RMB held through reload)"])
 	if charging and held:
@@ -864,6 +866,8 @@ func _update_gun(delta: float) -> void:
 			focus_logged_full = true
 			_log("CHARGE full t=%.2f held=%.2fs mult=%.2f" % [run_time, focus_t, _focus_mult()])
 	if released_edge and charging:
+		sound.set_loop("charge_loop", false, run_time)
+		sound.charge_event("charged_fire", run_time)
 		pending_charge = _focus_mult()
 		pending_ratio = _focus_ratio()
 		_log("CHARGE release t=%.2f held=%.2fs mult=%.2f" % [run_time, focus_t, pending_charge])
@@ -886,7 +890,8 @@ func _update_gun(delta: float) -> void:
 func _fire(mult: float, ratio: float, kind: String) -> void:
 	fire_cd = float(_wpn()["interval"]) * fire_interval_mult
 	_log("SHOT t=%.2f kind=%s ammo=%d mult=%.2f" % [run_time, kind, ammo, mult])
-	sound.play_cue("charged_fire" if kind == "charge" else "revolver_fire", run_time)
+	if kind == "normal":
+		sound.play_cue("revolver_fire", run_time)
 	_shoot(mult, ratio)
 	ammo -= 1
 	if ammo <= 0:
