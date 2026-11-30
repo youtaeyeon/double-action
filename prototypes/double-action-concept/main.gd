@@ -273,6 +273,8 @@ var hurt_flash := 0.0
 var panel_styles := {}
 var terrain := {}
 var character_sel := 0
+var sound := preload("res://game_audio.gd").new()
+var empty_attempt := false
 var selected_character := "raccoon"
 var body_layer := Node2D.new()
 var colt := Sprite2D.new()
@@ -326,6 +328,8 @@ func _ready() -> void:
 	if autotest:
 		seed(7)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	add_child(sound)
+	sound.setup(ProjectSettings.globalize_path("res://").path_join(ASSET_DIR).path_join("audio"), autotest)
 	_load_sheets()
 	_load_terrain()
 	_load_panels()
@@ -350,6 +354,7 @@ func _ready() -> void:
 	ui.draw.connect(_draw_ui)
 	reset_run()
 	screen = "game" if skip_menu else "menu"
+	sound.menu_music(not skip_menu, run_time)
 	if autotest:
 		var table: Array = []
 		for t in [0.0, 30.0, 60.0, 65.0, 120.0, 180.0, 240.0, 269.0, 300.0]:
@@ -449,6 +454,9 @@ func _process(delta: float) -> void:
 		Input.mouse_mode = want
 	if autotest:
 		_autotest_tick()
+	var combat := not dead and not picking
+	sound.set_loop("charge_loop", combat and charging, run_time)
+	sound.set_loop("low_heart_loop", combat and p_hp == 1, run_time)
 	_update_colt()
 	body_layer.queue_redraw()
 	cam.position = p_pos
@@ -642,6 +650,7 @@ func _input(event: InputEvent) -> void:
 # ---------------- menus ----------------
 
 func _go_menu() -> void:
+	sound.menu_music(true, run_time)
 	screen = "menu"
 	menu_timer = 0.0
 	menu_step = 0
@@ -662,6 +671,7 @@ func _menu_rect(i: int) -> Rect2:
 func _menu_input(event: InputEvent) -> void:
 	var count := _menu_count()
 	var sel := menu_sel if screen == "menu" else (character_sel if screen == "character" else weapon_sel)
+	var previous := sel
 	if event is InputEventKey and event.pressed and not event.echo:
 		var k: int = event.physical_keycode
 		if k in [KEY_UP, KEY_W, KEY_LEFT, KEY_A]:
@@ -691,6 +701,8 @@ func _menu_input(event: InputEvent) -> void:
 			if _menu_rect(i).has_point(event.position):
 				_menu_confirm(i)
 				return
+	if previous != sel:
+		sound.play_cue("menu_move", run_time)
 	if screen == "menu":
 		menu_sel = sel
 	elif screen == "character":
@@ -700,6 +712,7 @@ func _menu_input(event: InputEvent) -> void:
 
 
 func _menu_confirm(i: int) -> void:
+	sound.play_cue("menu_select", run_time)
 	if screen == "menu":
 		menu_sel = i
 		two_player = i == 1
@@ -712,6 +725,7 @@ func _menu_confirm(i: int) -> void:
 	else:
 		weapon_sel = i
 		selected_weapon = WEAPONS.keys()[i]
+		sound.menu_music(false, run_time)
 		screen = "game"
 		reset_run()
 		fire_block = true  # a click that picked the weapon must not fire; cleared on LMB release
@@ -740,6 +754,7 @@ func _try_dash() -> void:
 	if dead or picking or dash_cd > 0.0 or dash_t > 0.0:
 		return
 	dash_dir = last_move
+	sound.play_cue("dash", run_time)
 	dash_t = DASH_TIME
 	dash_cd = dash_cd_max
 	invuln = maxf(invuln, DASH_IFRAME)
@@ -762,12 +777,14 @@ func _update_p1_attacks(delta: float) -> void:
 				if e["hp"] > 0.0 and d2 < reach2:
 					e["hp"] -= dmg
 					hitstop = HITSTOP
+					sound.play_cue("enemy_hit", run_time, p_pos.distance_to(e["pos"]))
 					e["flash"] = 0.08
 					hit = true
 					if d2 < best:
 						best = d2
 						aim_at = e["pos"] - p_pos
 			if hit:
+				sound.play_cue("knife_slash", run_time)
 				blade_cd = float(BLADE["interval"]) * pow(float(BLADE["interval_mult_per_lv"]), extra)
 				fx.append({"sheet": "knife-slash", "pos": p_pos, "rot": aim_at.angle(), "age": 0.0})
 	if dyn_lv > 0:
@@ -779,6 +796,7 @@ func _update_p1_attacks(delta: float) -> void:
 				if p_pos.distance_squared_to(e["pos"]) < rng * rng:
 					cands.append(e["pos"])
 			if cands.size() > 0:
+				sound.play_cue("dynamite_throw", run_time)
 				dyn_cd = DYNAMITE["interval"]
 				var sticks: int = 1 + int(DYNAMITE["sticks_per_lv"]) * (dyn_lv - 1)
 				for k in sticks:
@@ -797,11 +815,13 @@ func _update_dynamite(delta: float) -> void:
 			keep.append(d)
 			continue
 		var at: Vector2 = d["to"]
+		sound.play_cue("dynamite_blast", run_time, p_pos.distance_to(at))
 		var reach2 := (radius + ENEMY_R) * (radius + ENEMY_R)
 		for e in enemies:
 			if at.distance_squared_to(e["pos"]) < reach2:
 				e["hp"] -= dmg
 				hitstop = HITSTOP
+				sound.play_cue("enemy_hit", run_time, p_pos.distance_to(e["pos"]))
 				e["flash"] = 0.08
 		fx.append({"sheet": "dynamite-explosion", "pos": at, "rot": 0.0, "age": 0.0})
 	dynamites = keep
@@ -821,6 +841,11 @@ func _update_gun(delta: float) -> void:
 	if clicktest_frames > 0:
 		_log("CLICKTEST frame=%d lmb=%s fire_block=%s ammo=%d fire_cd=%.2f" % [CLICKTEST_FRAMES - clicktest_frames + 1, Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT), fire_block, ammo, fire_cd])
 	if reload_t > 0.0:
+		if not inp["fire"]:
+			empty_attempt = false
+		elif not held and not empty_attempt and ammo == 0:
+			sound.play_cue("empty_click", run_time)
+			empty_attempt = true
 		if released_edge:
 			_log("CHARGE release during reload t=%.2f -> no shot" % run_time)
 		reload_t -= delta
@@ -861,6 +886,7 @@ func _update_gun(delta: float) -> void:
 func _fire(mult: float, ratio: float, kind: String) -> void:
 	fire_cd = float(_wpn()["interval"]) * fire_interval_mult
 	_log("SHOT t=%.2f kind=%s ammo=%d mult=%.2f" % [run_time, kind, ammo, mult])
+	sound.play_cue("charged_fire" if kind == "charge" else "revolver_fire", run_time)
 	_shoot(mult, ratio)
 	ammo -= 1
 	if ammo <= 0:
@@ -868,6 +894,8 @@ func _fire(mult: float, ratio: float, kind: String) -> void:
 
 
 func _start_reload() -> void:
+	sound.play_cue("reload", run_time)
+	empty_attempt = false
 	_reset_focus("reload")
 	reload_len = _reload_total()
 	reload_t = reload_len
@@ -968,6 +996,7 @@ func _spawn(delta: float) -> void:
 func _hurt() -> void:
 	if invuln > 0.0:
 		return
+	sound.play_cue("player_hit", run_time)
 	p_hp -= 1
 	invuln = HIT_IFRAME
 	hurt_flash = SHAKE_TIME
@@ -986,9 +1015,11 @@ func _special_motion(e: Dictionary, walk: Vector2, delta: float) -> Vector2:
 				e["timer"] = SPECIAL_COOLDOWN
 				match kind:
 					"sniper":
+						sound.play_cue("sniper_fire", run_time, pos.distance_to(p_pos))
 						e["fired_at"] = anim_t
 						hostile_shots.append({"pos": pos, "vel": e["axis"] * SHOT_SPEED, "life": SHOT_LIFE})
 					"bomber":
+						sound.play_cue("enemy_blast", run_time, pos.distance_to(p_pos))
 						fx.append({"sheet": "enemy-explosion", "pos": pos, "rot": 0.0, "age": 0.0})
 						if pos.distance_to(p_pos) <= BLAST_RADIUS + PLAYER_R:
 							_hurt()
@@ -1003,6 +1034,7 @@ func _special_motion(e: Dictionary, walk: Vector2, delta: float) -> Vector2:
 			e["timer"] = SPECIAL_COOLDOWN
 	if e["timer"] <= 0.0 and pos.distance_to(p_pos) <= float(ATTACK_RANGE[kind]):
 		e["axis"] = pos.direction_to(p_pos)
+		sound.play_cue({"sniper": "sniper_aim", "bomber": "bomber_fuse", "charger": "charger_warn"}[kind], run_time, pos.distance_to(p_pos))
 		e["phase"] = "warn"
 		e["timer"] = WARN_TIME[kind]
 		return Vector2.ZERO
@@ -1087,6 +1119,7 @@ func _update_bullets(delta: float) -> void:
 			if bpos.distance_squared_to(e["pos"]) < hit_r2:
 				e["hp"] -= b["dmg"]
 				hitstop = HITSTOP
+				sound.play_cue("enemy_hit", run_time, p_pos.distance_to(e["pos"]))
 				e["flash"] = 0.08
 				b["hit"].append(e["id"])
 				if b["hit"].size() > pierce:
@@ -1099,6 +1132,7 @@ func _collect_dead() -> void:
 	var keep: Array = []
 	for e in enemies:
 		if e["hp"] <= 0.0:
+			sound.play_cue("enemy_down", run_time, p_pos.distance_to(e["pos"]))
 			gems.append({"pos": e["pos"], "pull": false, "xp": SPECIAL_XP if WARN_TIME.has(e["kind"]) else NORMAL_XP})
 			fx.append({"sheet": e["kind"], "tag": "death", "pos": _feet(e["pos"]), "rot": 0.0, "age": 0.0})
 			kills += 1
@@ -1124,6 +1158,7 @@ func _update_gems(delta: float) -> void:
 			keep.append(g)
 	gems = keep
 	if gained > 0:
+		sound.play_cue("xp_pickup", run_time)
 		_gain_xp(gained)
 
 
@@ -1150,6 +1185,7 @@ func _draw_from_pool(pool: int, n: int) -> Array:
 
 
 func _start_pick() -> void:
+	sound.play_cue("level_up", run_time)
 	picking = true
 	auto_pick_timer = 0.0
 	if two_player:
@@ -1163,6 +1199,7 @@ func _start_pick() -> void:
 func _pick(p: int, i: int) -> void:
 	if not picking or chosen[p] != -1 or i < 0 or i >= offers[p].size():
 		return
+	sound.play_cue("card_select", run_time)
 	chosen[p] = i
 	var idx: int = offers[p][i]
 	_apply_perk(idx)
@@ -1817,8 +1854,9 @@ func _autotest_menu() -> void:
 	if screen == "menu":
 		if menu_step == 0 and menu_timer > 0.3:
 			menu_step = 1
-			if two_player:
-				_bot_key(KEY_DOWN)
+			_bot_key(KEY_DOWN)
+			if not two_player:
+				_bot_key(KEY_UP)
 		elif menu_step == 1 and menu_timer > 0.7:
 			menu_step = 2
 			_snap("00a-menu")
@@ -1972,4 +2010,9 @@ func _snap(label: String, quit_after := false) -> void:
 		var img := get_viewport().get_texture().get_image()
 		img.save_png(shot_dir.path_join("%s-%s.png" % [label, "2p" if two_player else "1p"]))
 	if quit_after:
+		sound.stop_all()
+		# Let the audio mixer release active MP3 voices even in accelerated bot runs.
+		var deadline := Time.get_ticks_msec() + 200
+		while Time.get_ticks_msec() < deadline:
+			await get_tree().process_frame
 		get_tree().quit()
