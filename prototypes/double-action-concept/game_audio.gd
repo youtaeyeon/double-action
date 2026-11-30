@@ -1,9 +1,9 @@
 extends Node
 
 const VOLUME_DB := {
-	"hammer_cock": 0, "revolver_fire_1": 0, "revolver_fire_2": -9, "charged_fire": -5, "charge_loop": 5,
+	"hammer_cock": -3, "revolver_fire_1": 0, "revolver_fire_2": 0, "charged_fire": 1, "charge_loop": -14,
 	"reload": -3, "empty_click": -5, "dash": 2, "knife_slash": -4,
-	"dynamite_throw": 4, "dynamite_blast": -5, "enemy_hit_1": 5, "enemy_hit_2": 10,
+	"dynamite_throw": 4, "dynamite_blast": -5, "enemy_hit_1": -12, "enemy_hit_2": 2.9,
 	"enemy_down": -1, "sniper_aim": 5, "sniper_fire": 12, "bomber_fuse": 5,
 	"enemy_blast": 5, "charger_warn": 4, "player_hit": -3, "low_heart_loop": -12,
 	"level_up": -4, "card_select": 2, "xp_pickup": -10, "menu_move": 2, "menu_select": 8,
