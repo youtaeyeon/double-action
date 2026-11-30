@@ -9,9 +9,10 @@ const VOLUME_DB := {
 	"level_up": -4, "card_select": 2, "xp_pickup": -10, "menu_move": 2, "menu_select": 8,
 }
 const VARIANTS := {"enemy_hit": ["enemy_hit_1", "enemy_hit_2"], "revolver_fire": ["revolver_fire_1", "revolver_fire_2"]}
-const LIMITS := {"enemy_hit": 4, "enemy_down": 4, "xp_pickup": 3, "revolver_fire": 3}
-const INTERVAL_MS := {"enemy_hit": 35, "enemy_down": 50, "xp_pickup": 40, "revolver_fire": 30}
+const LIMITS := {"enemy_hit": 2, "enemy_down": 4, "xp_pickup": 3, "revolver_fire": 3}
+const INTERVAL_MS := {"enemy_hit": 50, "enemy_down": 50, "xp_pickup": 40, "revolver_fire": 30}
 const REVOLVER_FADE_SEC := 0.05
+const HIT_PITCH_VARIATION := 0.05
 const DEFAULT_LIMIT := 2
 const DEFAULT_INTERVAL_MS := 35
 const LOOP_KEYS := ["charge_loop", "low_heart_loop"]
@@ -131,6 +132,8 @@ func play_cue(group: String, t: float, distance := 0.0) -> void:
 	voice.stream = streams[key]
 	voice.volume_db = VOLUME_DB[key] + FAR_DB * clampf(inverse_lerp(NEAR_DISTANCE, FAR_DISTANCE, distance), 0.0, 1.0)
 	voice.pitch_scale = pitch_rng.randf_range(0.97, 1.03) if group == "revolver_fire" else 1.0
+	if group == "enemy_hit":
+		voice.pitch_scale = pitch_rng.randf_range(1.0 - HIT_PITCH_VARIATION, 1.0 + HIT_PITCH_VARIATION)
 	voice.play()
 	_log(t, key, voice.volume_db)
 

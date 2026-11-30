@@ -305,6 +305,16 @@ var cam: Camera2D
 var ui: Node2D
 
 # autotest
+const LEVELUP_INPUT_LOCK_SEC := 0.6
+const LEVELUP_READY_FLASH_SEC := 0.18
+var pick_age := 0.0
+var held_mouse := {}
+var held_digits := {}
+var bot_pick_number := 0
+var bot_probe_sent := false
+var bot_hold_checked := false
+var hit_sound_distance := INF
+var down_sound_distance := INF
 var auto_pick_timer := 0.0
 var shots_taken := {}
 var bot_near_death_logged := false
@@ -424,6 +434,8 @@ func reset_run() -> void:
 
 
 func _process(delta: float) -> void:
+	if picking:
+		pick_age += delta
 	delta = minf(delta, 0.05)
 	body_layer.visible = screen == "game"
 	colt.visible = body_layer.visible and not dead
@@ -486,6 +498,12 @@ func _simulate(delta: float) -> void:
 	_update_bullets(delta)
 	_update_dynamite(delta)
 	_collect_dead()
+	if down_sound_distance < INF:
+		sound.play_cue("enemy_down", run_time, down_sound_distance)
+	elif hit_sound_distance < INF:
+		sound.play_cue("enemy_hit", run_time, hit_sound_distance)
+	down_sound_distance = INF
+	hit_sound_distance = INF
 	_update_gems(delta)
 	if autotest and run_time >= density_log_next:
 		var special := 0
@@ -624,6 +642,8 @@ func _input(event: InputEvent) -> void:
 		var pads := Input.get_connected_joypads()
 		if pads.size() > 0 and event.device == pads[0]:
 			_try_dash()
+	if picking and event is InputEventKey and not event.pressed:
+		held_digits.erase(event.physical_keycode)
 	if event is InputEventKey and event.pressed and not event.echo:
 		var k: int = event.physical_keycode
 		if k == KEY_R and dead:
@@ -633,13 +653,25 @@ func _input(event: InputEvent) -> void:
 		elif k == KEY_SPACE:
 			_try_dash()
 		elif picking and k >= KEY_1 and k < KEY_1 + offers[0].size():
-			_pick(0, k - KEY_1)
+			if pick_age < LEVELUP_INPUT_LOCK_SEC:
+				held_digits[k] = true
+			if held_digits.has(k):
+				_log("LEVELUP_LOCK blocked_digit age=%.3f chosen=%s" % [pick_age, chosen])
+			else:
+				_pick(0, k - KEY_1)
 	if event is InputEventMouseButton and not event.pressed:
+		held_mouse.erase(event.button_index)
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			fire_block = false
 		elif event.button_index == MOUSE_BUTTON_RIGHT and (picking or dead):
 			_reset_focus("release-in-menu")  # charge is cancelled, not fired
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT and picking:
+	if picking and event is InputEventMouseButton and event.pressed and event.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+		if pick_age < LEVELUP_INPUT_LOCK_SEC:
+			held_mouse[event.button_index] = true
+		if not held_mouse.is_empty() or event.button_index != MOUSE_BUTTON_LEFT:
+			if event.button_index == MOUSE_BUTTON_LEFT:
+				_log("LEVELUP_LOCK blocked_click age=%.3f chosen=%s" % [pick_age, chosen])
+			return
 		var p := 1 if two_player else 0
 		for i in offers[p].size():
 			if _card_rect(p, i).has_point(event.position):
@@ -777,7 +809,7 @@ func _update_p1_attacks(delta: float) -> void:
 				if e["hp"] > 0.0 and d2 < reach2:
 					e["hp"] -= dmg
 					hitstop = HITSTOP
-					sound.play_cue("enemy_hit", run_time, p_pos.distance_to(e["pos"]))
+					hit_sound_distance = minf(hit_sound_distance, p_pos.distance_to(e["pos"]))
 					e["flash"] = 0.08
 					hit = true
 					if d2 < best:
@@ -821,7 +853,7 @@ func _update_dynamite(delta: float) -> void:
 			if at.distance_squared_to(e["pos"]) < reach2:
 				e["hp"] -= dmg
 				hitstop = HITSTOP
-				sound.play_cue("enemy_hit", run_time, p_pos.distance_to(e["pos"]))
+				hit_sound_distance = minf(hit_sound_distance, p_pos.distance_to(e["pos"]))
 				e["flash"] = 0.08
 		fx.append({"sheet": "dynamite-explosion", "pos": at, "rot": 0.0, "age": 0.0})
 	dynamites = keep
@@ -1124,7 +1156,7 @@ func _update_bullets(delta: float) -> void:
 			if bpos.distance_squared_to(e["pos"]) < hit_r2:
 				e["hp"] -= b["dmg"]
 				hitstop = HITSTOP
-				sound.play_cue("enemy_hit", run_time, p_pos.distance_to(e["pos"]))
+				hit_sound_distance = minf(hit_sound_distance, p_pos.distance_to(e["pos"]))
 				e["flash"] = 0.08
 				b["hit"].append(e["id"])
 				if b["hit"].size() > pierce:
@@ -1137,7 +1169,7 @@ func _collect_dead() -> void:
 	var keep: Array = []
 	for e in enemies:
 		if e["hp"] <= 0.0:
-			sound.play_cue("enemy_down", run_time, p_pos.distance_to(e["pos"]))
+			down_sound_distance = minf(down_sound_distance, p_pos.distance_to(e["pos"]))
 			gems.append({"pos": e["pos"], "pull": false, "xp": SPECIAL_XP if WARN_TIME.has(e["kind"]) else NORMAL_XP})
 			fx.append({"sheet": e["kind"], "tag": "death", "pos": _feet(e["pos"]), "rot": 0.0, "age": 0.0})
 			kills += 1
@@ -1192,6 +1224,20 @@ func _draw_from_pool(pool: int, n: int) -> Array:
 func _start_pick() -> void:
 	sound.play_cue("level_up", run_time)
 	picking = true
+	pick_age = 0.0
+	held_mouse.clear()
+	held_digits.clear()
+	for button in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
+		if Input.is_mouse_button_pressed(button):
+			held_mouse[button] = true
+	for key in range(KEY_1, KEY_1 + 4):
+		if Input.is_physical_key_pressed(key):
+			held_digits[key] = true
+	if autotest:
+		bot_pick_number += 1
+		bot_probe_sent = false
+		bot_hold_checked = false
+		_log("LEVELUP_LOCK open n=%d left=%s right=%s" % [bot_pick_number, held_mouse.has(MOUSE_BUTTON_LEFT), held_mouse.has(MOUSE_BUTTON_RIGHT)])
 	auto_pick_timer = 0.0
 	if two_player:
 		offers = [_draw_from_pool(0, OFFERS_2P), _draw_from_pool(1, OFFERS_2P)]
@@ -1202,8 +1248,9 @@ func _start_pick() -> void:
 
 
 func _pick(p: int, i: int) -> void:
-	if not picking or chosen[p] != -1 or i < 0 or i >= offers[p].size():
+	if not picking or pick_age < LEVELUP_INPUT_LOCK_SEC or chosen[p] != -1 or i < 0 or i >= offers[p].size():
 		return
+	_log("LEVELUP_LOCK accepted n=%d player=%d age=%.3f" % [bot_pick_number, p + 1, pick_age])
 	sound.play_cue("card_select", run_time)
 	chosen[p] = i
 	var idx: int = offers[p][i]
@@ -1736,6 +1783,8 @@ func _draw_pick() -> void:
 		var count: int = offers[p].size()
 		for i in count:
 			var r := _card_rect(p, i)
+			var lock_ratio := clampf(1.0 - pick_age / LEVELUP_INPUT_LOCK_SEC, 0.0, 1.0)
+			r.position.y += roundf(12.0 * lock_ratio)
 			var perk: Dictionary = TRAITS[offers[p][i]]
 			var material := "paper"
 			var border := Color(0.85, 0.7, 0.5)
@@ -1758,6 +1807,11 @@ func _draw_pick() -> void:
 			if not two_player:
 				var tag := "이동" if int(perk["pool"]) == 0 else "조준"
 				_text(r.position + Vector2(0, 38), tag, 14, C_GEM if int(perk["pool"]) == 0 else C_FOCUS, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 52.0)
+			if pick_age < LEVELUP_INPUT_LOCK_SEC:
+				ui.draw_rect(r, Color(0.12, 0.08, 0.04, 0.40))
+			elif pick_age < LEVELUP_INPUT_LOCK_SEC + LEVELUP_READY_FLASH_SEC:
+				var glow := 1.0 - (pick_age - LEVELUP_INPUT_LOCK_SEC) / LEVELUP_READY_FLASH_SEC
+				ui.draw_rect(r.grow(-5), Color(C_GOLD, glow), false, 4.0)
 		if chosen[p] != -1 and two_player:
 			_text(Vector2(r0.position.x, r0.position.y + 3 * 112 + 10), "선택 완료 — 상대를 기다리는 중", 18, C_GEM)
 
@@ -1919,6 +1973,17 @@ func _traits_total() -> int:
 
 func _autotest_pick(delta: float) -> void:
 	auto_pick_timer += delta
+	var mouse_player := 1 if two_player else 0
+	if bot_pick_number == 2 and not bot_probe_sent and pick_age >= 0.2:
+		bot_probe_sent = true
+		var target := _card_rect(mouse_player, _bot_choice(mouse_player)).get_center()
+		_bot_button(MOUSE_BUTTON_LEFT, false, target)
+		_bot_button(MOUSE_BUTTON_LEFT, true, target)
+		_bot_key(KEY_1)
+		_snap("levelup-lock")
+	if not bot_hold_checked and pick_age >= 0.70:
+		bot_hold_checked = true
+		_log("LEVELUP_LOCK check n=%d left_held=%s chosen=%s" % [bot_pick_number, Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT), chosen])
 	if auto_pick_timer < 1.0 or not shots_taken.has("02-levelup"):
 		return
 	if _traits_total() >= 3 and not shots_taken.has("03-levelup-traits"):
