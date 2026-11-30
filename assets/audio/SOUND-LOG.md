@@ -260,3 +260,20 @@ T-34와 동일한 모노 44.1 kHz 측정. 시작은 −35 dBFS 첫 통과 시각
 | menu_move.mp3 | +2 | -34.0 |
 | menu_select.mp3 | +8 | -33.5 |
 
+
+## 2026-11-30 T-40 · 권총 원본 청취 시안
+
+ElevenLabs Starter(유료), eleven_text_to_sound_v3. 각 후보 duration_seconds=0.5, prompt_influence=0.4, loop=false. 최초 8개 견적 40, 추가 2개 견적 10. 생성 레코드 합계 16⅔크레딧, 계정 18,825 → 18,845 (+20). 누적 1,436, 잔여 8,564크레딧. [프롬프트·측정표·미리듣기](sfx/audition/pistol/README.md).
+
+| 파일 | 계정 생성 전 → 직후 | 레코드 비용 |
+|---|---|---:|
+| pistol_01_needle_snap.mp3 | 18825 → 18825 | 1⅔ |
+| pistol_02_steel_ring.mp3 | 18825 → 18825 | 1⅔ |
+| pistol_03_room_slap.mp3 | 18825 → 18825 | 1⅔ |
+| pistol_04_bit_crunch.mp3 | 18825 → 18825 | 1⅔ |
+| pistol_05_powder_tear.mp3 | 18825 → 18825 | 1⅔ |
+| pistol_06_arcade_clap.mp3 | 18825 → 18825 | 1⅔ |
+| pistol_07_frontier_ping.mp3 | 18825 → 18825 | 1⅔ |
+| pistol_08_whip_split.mp3 | 18839 → 18839 | 1⅔ |
+| pistol_09_rivet_bark.mp3 | 18841 → 18841 | 1⅔ |
+| pistol_10_brass_buzz.mp3 | 18841 → 18841 | 1⅔ |
