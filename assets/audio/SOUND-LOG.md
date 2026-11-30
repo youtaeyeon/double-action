@@ -63,35 +63,49 @@ ElevenLabs Starter(유료) 요금제로 생성. 공통 모델 `eleven_text_to_so
 | menu_move.mp3 | 0.5 | false | One tiny muted wooden navigation tick, soft rounded edge and immediate silence. | 1.6667 | undefined → 18683 (NaN) |
 | menu_select.mp3 | 0.5 | false | One firm wooden confirmation click with a short warm pitched tail. | 1.6667 | undefined → 18683 (NaN) |
 
+### 2026-11-30 재생성 및 믹스 측정
+
+피크 −30 dBFS 미만 원본은 revolver_fire_2 (−54.7)와 menu_move (−31.9)였다. 아래는 생성 순서이며 모델 eleven_text_to_sound_v3, duration_seconds=0.5, prompt_influence=0.55, loop=false, 회당 후보 1개를 사용했다.
+
+| 파일 | 결과 | 프롬프트 원문 | 생성 ID | 견적 / 레코드 비용 | 계정 전 → 직후 |
+|---|---|---|---|---|---|
+| revolver_fire_2.mp3 | 제외 (피크 −32.4 dBFS) | One prominent close-miked Western revolver shot, strong woody crack and solid rounded midrange punch, brief dry metallic tail; immediate full-level attack. | NynUhLLYKnk9LeuT7gUR | 5 / 1⅔ | 18702 → 18702 |
+| menu_move.mp3 | 채택 | One clear close-miked wooden key tick, firm rounded attack with a short resonant wood body; foreground navigation cue. | 3DXBzdiNoajR1P4slUqj | 5 / 1⅔ | 18702 → 18702 |
+| revolver_fire_2.mp3 | 채택 | Single close western revolver report, compact woody pop, weighty middle and a tiny dry metal tail. Loud percussive downbeat, quick decay. | 5L5LEhsOcZStKkmCBU91 | 5 / 1⅔ | 18706 → 18706 |
+
+생성 레코드 합계 5크레딧. 계정 최종 조회 18,702 → 18,708 (+6), 계정 증가분 기준 누적 1,299, 잔여 8,701크레딧.
+
+FFmpeg volumedetect로 디코딩한 전체 파일의 샘플 피크와 RMS(mean_volume)를 측정했다. 무음 구간도 RMS에 포함된다. 권장치는 게임 재생기의 개별 volume_db 초기값이다. 두 리볼버와 두 적 피격음은 교대 재생 시 RMS 차이를 줄였고, 반복 경고·경험치 효과에는 감쇠를 적용했다. 게임 내 청취 검증 전이며 MP3 자체의 음량은 편집하지 않았다.
+
 ### 이벤트별 파일 목록
 
 길이는 내려받은 MP3에서 ffprobe로 확인했다. 루프 여부는 생성 설정이며 실제 게임에서의 반복 접합은 미검증이다.
 
-| 파일명 | 게임 이벤트 | 길이 | 루프 여부 |
-|---|---|---:|---|
-| revolver_fire_1.mp3 | 리볼버 발사 1 | 0.48초 | 아니요 |
-| revolver_fire_2.mp3 | 리볼버 발사 2 | 0.48초 | 아니요 |
-| charged_fire.mp3 | 충전 사격 | 0.80초 | 아니요 |
-| charge_loop.mp3 | 충전 중 | 1.00초 | 예 |
-| reload.mp3 | 재장전 | 1.20초 | 아니요 |
-| empty_click.mp3 | 빈 탄창 | 0.48초 | 아니요 |
-| dash.mp3 | 대시 | 0.52초 | 아니요 |
-| knife_slash.mp3 | 칼 베기 | 0.48초 | 아니요 |
-| dynamite_throw.mp3 | 다이너마이트 투척 | 0.68초 | 아니요 |
-| dynamite_blast.mp3 | 다이너마이트 폭발 | 1.00초 | 아니요 |
-| enemy_hit_1.mp3 | 적 피격 1 | 0.48초 | 아니요 |
-| enemy_hit_2.mp3 | 적 피격 2 | 0.48초 | 아니요 |
-| enemy_down.mp3 | 적 사망 | 0.80초 | 아니요 |
-| sniper_aim.mp3 | 저격수 조준 예고 | 0.68초 | 아니요 |
-| sniper_fire.mp3 | 저격수 발사 | 0.72초 | 아니요 |
-| bomber_fuse.mp3 | 폭탄병 심지 예고 | 1.00초 | 아니요 |
-| enemy_blast.mp3 | 적 폭발 | 0.84초 | 아니요 |
-| charger_warn.mp3 | 돌진형 예고 | 0.68초 | 아니요 |
-| player_hit.mp3 | 플레이어 피격 | 0.64초 | 아니요 |
-| low_heart_loop.mp3 | 하트 한 칸 경고 | 1.20초 | 예 |
-| level_up.mp3 | 레벨업 | 1.36초 | 아니요 |
-| card_select.mp3 | 카드 선택 | 0.60초 | 아니요 |
-| xp_pickup.mp3 | 경험치 줍기 | 0.48초 | 아니요 |
-| menu_move.mp3 | 메뉴 이동 | 0.48초 | 아니요 |
-| menu_select.mp3 | 메뉴 선택 | 0.48초 | 아니요 |
+| 파일명 | 게임 이벤트 | 길이 | 루프 여부 | 피크 (dBFS) | RMS (dBFS) | 권장 볼륨 (dB) |
+|---|---|---:|---|---:|---:|---:|
+| revolver_fire_1.mp3 | 리볼버 발사 1 | 0.48초 | 아니요 | -1.7 | -31.0 | -4 |
+| revolver_fire_2.mp3 | 리볼버 발사 2 | 0.48초 | 아니요 | -2.0 | -27.8 | -7 |
+| charged_fire.mp3 | 충전 사격 | 0.80초 | 아니요 | -1.0 | -22.4 | -5 |
+| charge_loop.mp3 | 충전 중 | 1.00초 | 예 | -24.1 | -41.7 | +5 |
+| reload.mp3 | 재장전 | 1.20초 | 아니요 | -5.4 | -38.3 | -3 |
+| empty_click.mp3 | 빈 탄창 | 0.48초 | 아니요 | -5.6 | -35.1 | -5 |
+| dash.mp3 | 대시 | 0.52초 | 아니요 | -16.3 | -32.6 | +2 |
+| knife_slash.mp3 | 칼 베기 | 0.48초 | 아니요 | -3.9 | -21.8 | -4 |
+| dynamite_throw.mp3 | 다이너마이트 투척 | 0.68초 | 아니요 | -22.1 | -40.2 | +4 |
+| dynamite_blast.mp3 | 다이너마이트 폭발 | 1.00초 | 아니요 | -1.4 | -27.2 | -5 |
+| enemy_hit_1.mp3 | 적 피격 1 | 0.48초 | 아니요 | -20.5 | -43.2 | +5 |
+| enemy_hit_2.mp3 | 적 피격 2 | 0.48초 | 아니요 | -25.8 | -48.3 | +10 |
+| enemy_down.mp3 | 적 사망 | 0.80초 | 아니요 | -10.3 | -30.4 | -1 |
+| sniper_aim.mp3 | 저격수 조준 예고 | 0.68초 | 아니요 | -16.1 | -35.8 | +5 |
+| sniper_fire.mp3 | 저격수 발사 | 0.72초 | 아니요 | -24.5 | -48.8 | +12 |
+| bomber_fuse.mp3 | 폭탄병 심지 예고 | 1.00초 | 아니요 | -17.0 | -35.6 | +5 |
+| enemy_blast.mp3 | 적 폭발 | 0.84초 | 아니요 | -15.3 | -41.0 | +5 |
+| charger_warn.mp3 | 돌진형 예고 | 0.68초 | 아니요 | -14.9 | -33.7 | +4 |
+| player_hit.mp3 | 플레이어 피격 | 0.64초 | 아니요 | -7.5 | -24.4 | -3 |
+| low_heart_loop.mp3 | 하트 한 칸 경고 | 1.20초 | 예 | -1.5 | -22.1 | -12 |
+| level_up.mp3 | 레벨업 | 1.36초 | 아니요 | -5.6 | -26.6 | -4 |
+| card_select.mp3 | 카드 선택 | 0.60초 | 아니요 | -15.5 | -43.2 | +2 |
+| xp_pickup.mp3 | 경험치 줍기 | 0.48초 | 아니요 | -1.8 | -23.2 | -10 |
+| menu_move.mp3 | 메뉴 이동 | 0.48초 | 아니요 | -20.6 | -35.8 | +2 |
+| menu_select.mp3 | 메뉴 선택 | 0.48초 | 아니요 | -25.8 | -41.5 | +8 |
 
