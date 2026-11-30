@@ -1,6 +1,6 @@
-﻿## 전투 BGM
+﻿## 메뉴 및 인게임 BGM
 
-2026-11-30 (한국시간), ElevenLabs Starter 유료 계정으로 combat_1.mp3 생성.
+2026-11-30 (한국시간), ElevenLabs Starter 유료 계정으로 menu_1.mp3 (생성 당시 combat_1.mp3) 및 ingame_1.mp3 생성.
 
 ElevenLabs는 셀프서비스 요금제의 상업적 이용 범위를 다음과 같이 설명한다.
 
