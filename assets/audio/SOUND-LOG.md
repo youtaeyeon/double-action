@@ -109,3 +109,74 @@ FFmpeg volumedetect로 디코딩한 전체 파일의 샘플 피크와 RMS(mean_v
 | menu_move.mp3 | 메뉴 이동 | 0.48초 | 아니요 | -20.6 | -35.8 | +2 |
 | menu_select.mp3 | 메뉴 선택 | 0.48초 | 아니요 | -25.8 | -41.5 | +8 |
 
+
+## 2026-11-30 재생성(T-34)
+
+ElevenLabs Starter(유료), 12종 × 2개. 모델 `eleven_text_to_sound_v3`, `prompt_influence=0.40`, 후보당 한 번 생성. charge_loop만 loop=true. 전체 견적 228, 레코드 실비 76크레딧. 계정 18,708 → 18,786 (+78). 계정 증가분 기준 작업 누적 1,377, 잔여 8,623크레딧.
+
+### 후보 원본과 선택
+
+후보는 sfx/_candidates/에 보관하고 채택본을 정식 경로에 그대로 복사했다. hammer_cock은 모델의 최소 요청 길이 0.5초를 사용했다. 후보 선택은 파형·대역 측정 기준이며 청취와 실제 게임 믹스 검증은 미완료다. 이전 표의 권장 볼륨은 교체 전 파일에 해당한다.
+
+| 후보 MP3 | 요청 초 | 프롬프트 원문 | 비용¹ | 계정 전 → 직후 | 선택 이유 |
+|---|---:|---|---:|---|---|
+| revolver_fire_1_a | 0.9 | Single foreground western revolver gunshot, a whip crack above a chesty bass drum-like boom and one clear desert slapback. | 3 | 18708 → 18708 | 비교 후보 |
+| revolver_fire_1_b | 0.9 | Frontier revolver shot, bright metallic snap over a rolling low thump, a short reflection from a canyon wall. | 3 | 18708 → 18708 | 채택. A보다 저역·크랙이 크고, 501ms의 꼬리가 남는다. 두 후보 모두 크랙이 옛 파일보다 약하다. |
+| revolver_fire_2_a | 0.9 | Single foreground western revolver gunshot, a steel-edged crack riding a chesty low boom, one clear desert slapback. | 3 | 18708 → 18708 | 채택. B보다 크랙이 13.1 dB 강하고 614ms 동안 발음한다. |
+| revolver_fire_2_b | 0.9 | Frontier revolver report, whip-like snap over a broad bass pulse, one short reflection off a canyon wall. | 3 | 18708 → 18708 | 비교 후보 |
+| hammer_cock_a | 0.5 | Close western revolver hammer foley, four quick steel ratchet ticks landing in a weighty locking clack within a third of a second, silence after. | 1.6667 | 18708 → 18708 | 채택. 28ms에 시작해 286ms 동안 발음한다. B보다 시작이 85ms 빠르다. |
+| hammer_cock_b | 0.5 | Single close mechanical cocking flourish, a brisk steel rattle into a spring-loaded iron latch, finished within 0.3 seconds. | 1.6667 | 18708 → 18708 | 비교 후보 |
+| charge_loop_a | 1.2 | Cyclic metallic tension, steel ratchet teeth ticking in a climbing rhythm with a resonant spring undertone, seamless loop. | 4 | 18708 → 18708 | 채택. 1.2초 전체에 걸쳐 래칫의 중고역이 유지된다. 반복 접합부는 청취 미검증. |
+| charge_loop_b | 1.2 | Continuous looping western mechanical foley, measured ratchet clicks against a taut ringing spring, flowing back to the first beat. | 4 | 18708 → 18708 | 비교 후보 |
+| charged_fire_a | 1.5 | One huge spaghetti western duel gunshot, a tearing crack through a cannon-like bass boom, canyon walls answer in rolling echoes. | 5 | 18708 → 18708 | 비교 후보 |
+| charged_fire_b | 1.5 | A single climactic frontier pistol report, lightning-like snap and sustained low thunder, layered rocky canyon reflections. | 5 | 18708 → 18708 | 채택. A보다 크랙이 15.6 dB 강하다. 옛 파일 대비 저역과 유효 길이는 감소했다. |
+| sniper_fire_a | 1.2 | One Winchester-style western rifle report, a cutting whip crack above firm midbass, followed by a long thin valley echo. | 4 | 18708 → 18746 | 비교 후보 |
+| sniper_fire_b | 1.2 | One frontier rifle blast outdoors, a biting high snap splits the air, bright reflections travel along rocky cliffs. | 4 | 18746 → 18746 | 채택. A보다 유효 꼬리가 593ms 길고 옛 파일보다 크랙이 27.5 dB 강하다. |
+| dynamite_blast_a | 1.5 | Western film explosion, tearing powder crack into deep earth-shaking pressure, gravel rains down through a rolling canyon echo. | 5 | 18746 → 18746 | 채택. 저역과 크랙이 B보다 강하고 후보 끝까지 파편·잔향에 쓸 에너지가 남는다. |
+| dynamite_blast_b | 1.5 | One frontier dynamite blast, broad low boom beneath a splintering crack, stones patter as the valley reverberates. | 5 | 18746 → 18746 | 비교 후보 |
+| empty_click_a | 0.5 | Single close dry-fire foley, a definitive hard steel hammer clack with a cold metallic ring, immediate onset. | 1.6667 | undefined → 18746 | 채택. 시작 즉시 발음하며 2–6 kHz가 B보다 19.4 dB 강하다. |
+| empty_click_b | 0.5 | Bare iron mechanism striking an empty chamber, one sharply defined metallic click and ringing overtones. | 1.6667 | 18746 → 18746 | 비교 후보 |
+| enemy_hit_1_a | 0.5 | One decisive leather impact, bright snapping attack over a thick low-mid thud, quick clean decay. | 1.6667 | undefined → 18746 | 채택. 103ms 단발이며 피격 2번 B와 RMS 차가 1.6 dB다. 시작 전 134ms 여백이 있다. |
+| enemy_hit_1_b | 0.5 | A heavy coat struck hard, taut leather cracks over a solid chesty thwack, dry foreground foley. | 1.6667 | undefined → 18746 | 비교 후보 |
+| enemy_hit_2_a | 0.5 | One decisive leather impact, crisp snapping attack over a thick low-mid knock, quick clean decay. | 1.6667 | undefined → 18746 | 비교 후보 |
+| enemy_hit_2_b | 0.5 | A heavy leather coat struck once, hard cracking smack over a solid low-mid thwack, dry foreground foley. | 1.6667 | undefined → 18746 | 채택. 111ms의 짧은 타격이면서 A보다 저역과 크랙이 강하다. |
+| reload_a | 1.2 | Frontier revolver reload foley: iron gate opens, heavy steel cylinder ratchets, brass ticks, final decisive latch clack. | 4 | 18772 → 18772 | 비교 후보 |
+| reload_b | 1.2 | Western reload in one rhythmic phrase, resonant iron gate click, rolling steel ratchet, brass seating ticks and a firm closing clank. | 4 | undefined → 18772 | 채택. 28ms에 시작해 유효 구간이 692ms이며 중역·크랙이 A보다 강하다. |
+| enemy_blast_a | 1 | Medium western powder burst, coarse crack and quick low-mid thump, scattering grit with a short outdoor reflection. | 3.3333 | undefined → 18772 | 채택. B는 다이너마이트보다 저역이 강하다. A는 폭발 위계를 지키면서 기존보다 크랙이 25.7 dB 강하다. |
+| enemy_blast_b | 1 | One midweight frontier explosion, sharp tearing onset over a brief earthen boom, sparse gravel ticks and a fast canyon return. | 3.3333 | undefined → 18772 | 비교 후보 |
+
+¹ 파일별 비용은 소수 넷째 자리까지 표시했다.
+
+### 옛 파일과 채택 파일 비교
+
+44.1 kHz 모노(좌우 산술평균). ActMs는 절댓값 −35 dBFS 이상인 첫 샘플부터 마지막 샘플까지의 구간이며 그 구간의 RMS를 ActRMS로 표기했다. 대역은 전체 파형의 단측 FFT 에너지를 각 구간에 합산한 dBFS다. 리서치와 같은 경계로 옛 파일과 후보를 재측정했다. 기준선과 수치가 조금 다른 대역이 있다.
+
+| 파일 | 버전 | 길이(초) | ActMs | Peak | RMS | ActRMS | <250 Hz | 250–2k | 2–6k | >6k |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| revolver_fire_1 | 옛 | 0.48 | 59 | -1.9 | -31.2 | -22 | -43.5 | -35 | -34.6 | -42.1 |
+| revolver_fire_1 | 새 B | 0.88 | 501 | -13.4 | -33 | -30.6 | -42.9 | -33.8 | -44.6 | -66.6 |
+| revolver_fire_2 | 옛 | 0.48 | 129 | -3.2 | -28.4 | -22.7 | -33.8 | -31.1 | -36.7 | -47.3 |
+| revolver_fire_2 | 새 A | 0.88 | 614 | -2.4 | -24 | -22.5 | -34.4 | -25 | -33.8 | -51.6 |
+| hammer_cock | 신규 | — | — | — | — | — | — | — | — | — |
+| hammer_cock | 새 A | 0.48 | 286 | -1.8 | -29.9 | -27.7 | -53.7 | -47.2 | -34.6 | -31.9 |
+| charge_loop | 옛 | 1 | 416 | -29.1 | -45.4 | -42.5 | -59.8 | -71.3 | -58.9 | -45.7 |
+| charge_loop | 새 A | 1.2 | 1200 | -7.2 | -24.1 | -24.1 | -52.7 | -49 | -29.8 | -25.6 |
+| charged_fire | 옛 | 0.8 | 546 | -1.1 | -22.4 | -20.8 | -26.7 | -25.6 | -31.4 | -40 |
+| charged_fire | 새 B | 1.48 | 503 | -1.6 | -24.9 | -20.2 | -32 | -28 | -31 | -37.2 |
+| sniper_fire | 옛 | 0.72 | 37 | -26.1 | -49.8 | -38 | -52.6 | -53.2 | -69.5 | -72.3 |
+| sniper_fire | 새 B | 1.2 | 733 | -14.3 | -35.1 | -33 | -41.9 | -37.5 | -42 | -54.8 |
+| dynamite_blast | 옛 | 1 | 224 | -2.3 | -27.3 | -20.8 | -28.2 | -35 | -44.6 | -50.2 |
+| dynamite_blast | 새 A | 1.48 | 1480 | -6.1 | -20.4 | -20.4 | -20.8 | -32 | -37.1 | -41 |
+| empty_click | 옛 | 0.48 | 61 | -5.7 | -35.1 | -26.2 | -49.3 | -35.7 | -45.2 | -59.1 |
+| empty_click | 새 A | 0.48 | 62 | -1.4 | -26.8 | -17.9 | -54.5 | -33.8 | -30.5 | -31.2 |
+| enemy_hit_1 | 옛 | 0.48 | 69 | -20.8 | -43.4 | -35.3 | -46.5 | -48.3 | -50.9 | -63.2 |
+| enemy_hit_1 | 새 A | 0.48 | 103 | -3.2 | -28.8 | -22.1 | -35.9 | -30.8 | -37.4 | -42.7 |
+| enemy_hit_2 | 옛 | 0.48 | 41 | -28.5 | -48.8 | -39.1 | -50.2 | -55.2 | -61.1 | -75.4 |
+| enemy_hit_2 | 새 B | 0.48 | 111 | -7.3 | -27.2 | -20.8 | -29.2 | -32 | -41 | -47.8 |
+| reload | 옛 | 1.2 | 644 | -5.4 | -38.3 | -35.6 | -65.8 | -61.1 | -42 | -40.8 |
+| reload | 새 B | 1.2 | 692 | -3.8 | -30.4 | -28 | -64.1 | -40.7 | -31 | -43.9 |
+| enemy_blast | 옛 | 0.84 | 45 | -18.2 | -41.6 | -29.7 | -42.3 | -50.8 | -65.9 | -60.2 |
+| enemy_blast | 새 A | 1 | 677 | -13 | -31.9 | -30.3 | -39.1 | -34.2 | -40.2 | -43.5 |
+
+리볼버 두 채택본의 원본 RMS 차이는 9 dB다. 교대 재생 시 1번을 0 dB, 2번을 −9 dB에서 비교하는 것을 권한다. 해머는 충전 시작 시 한 번 울리고, 유지 중에만 charge_loop를 재생하며, 해제 순간 루프를 끊고 charged_fire로 이어간다.
+
