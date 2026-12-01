@@ -51,6 +51,8 @@ Godot 4.7 에디터로 이 폴더(`prototypes/double-action-concept/`)를 프로
 
 ```
 "<Godot>" --path . --windowed --resolution 1280x720 -- --autotest [--two] [--skip-menu] --shot-dir=<폴더>
+
+성능 계측(T-20261201-43): `--perf` 를 더하면 10초마다 `PERF` 줄(평균·최대 frame ms, FPS, 적·탄·이펙트·보석 수, 재생 중 오디오, draw calls, 구간별 ms)과 25 ms 넘는 프레임 `PERF_SPIKE` 를 찍는다. `--no-vsync` 는 여유 측정용으로 vsync를 끈다.
 ```
 
 봇이 적을 피하며 경험치를 줍고 가장 가까운 적을 쏜다. 7초 중 3.5초는 정조준하고, 5초 뒤 대시한다.

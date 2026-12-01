@@ -319,6 +319,63 @@ var auto_pick_timer := 0.0
 var shots_taken := {}
 var bot_near_death_logged := false
 
+# --perf: 10 s frame-time log (T-20261201-43)
+const PERF_INTERVAL := 10.0
+var perf := false
+var perf_next := PERF_INTERVAL
+var perf_frames := 0
+var perf_sum_ms := 0.0
+var perf_max_ms := 0.0
+var perf_last_us := 0
+var perf_us := {}
+var perf_frame_us := {}
+var perf_worst := ""
+
+
+func _perf_add(key: String, since_us: int) -> void:
+	if perf:
+		var us := Time.get_ticks_usec() - since_us
+		perf_us[key] = int(perf_us.get(key, 0)) + us
+		perf_frame_us[key] = int(perf_frame_us.get(key, 0)) + us
+
+
+func _perf_frame() -> void:
+	var now := Time.get_ticks_usec()
+	if perf_last_us > 0:
+		var ms := (now - perf_last_us) / 1000.0
+		perf_frames += 1
+		perf_sum_ms += ms
+		if ms > 25.0:
+			print("PERF_SPIKE screen=%s t=%.2f ms=%.1f picking=%s enemies=%d fx=%d" % [screen, run_time, ms, picking, enemies.size(), fx.size()])
+		if ms > perf_max_ms:
+			perf_max_ms = ms
+			var w: Array = []
+			for k in perf_frame_us:
+				w.append("%s=%.2f" % [k, perf_frame_us[k] / 1000.0])
+			perf_worst = " ".join(w)
+	perf_frame_us.clear()
+	perf_last_us = now
+	if screen != "game" or run_time < perf_next or perf_frames == 0:
+		return
+	var voices := 0
+	for c in sound.get_children():
+		if c is AudioStreamPlayer and c.playing:
+			voices += 1
+	var parts: Array = []
+	for k in perf_us:
+		parts.append("%s=%.2f" % [k, perf_us[k] / 1000.0 / perf_frames])
+	print("PERF t=%.0f avg_ms=%.2f max_ms=%.2f fps=%.1f enemies=%d bullets=%d shots=%d fx=%d gems=%d voices=%d draw_calls=%d objects=%d proc_ms=%.2f | %s" % [
+		perf_next, perf_sum_ms / perf_frames, perf_max_ms, Performance.get_monitor(Performance.TIME_FPS),
+		enemies.size(), bullets.size(), hostile_shots.size(), fx.size(), gems.size(), voices,
+		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.OBJECT_COUNT),
+		Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, " ".join(parts)])
+	print("PERF_WORST t=%.0f max_ms=%.2f prev_frame: %s" % [perf_next, perf_max_ms, perf_worst])
+	perf_next += PERF_INTERVAL
+	perf_frames = 0
+	perf_sum_ms = 0.0
+	perf_max_ms = 0.0
+	perf_us.clear()
+
 
 func _ready() -> void:
 	font = SystemFont.new()
@@ -333,6 +390,10 @@ func _ready() -> void:
 		elif a.begins_with("--character=") and CHARACTERS.has(a.substr(12)):
 			selected_character = a.substr(12)
 			character_sel = CHARACTERS.keys().find(selected_character)
+		elif a == "--perf":
+			perf = true
+		elif a == "--no-vsync":
+			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 		elif a.begins_with("--shot-dir="):
 			shot_dir = a.substr(11)
 	if autotest:
@@ -434,6 +495,8 @@ func reset_run() -> void:
 
 
 func _process(delta: float) -> void:
+	if perf:
+		_perf_frame()
 	if picking:
 		pick_age += delta
 	delta = minf(delta, 0.05)
@@ -465,7 +528,9 @@ func _process(delta: float) -> void:
 	if Input.mouse_mode != want:
 		Input.mouse_mode = want
 	if autotest:
+		var t_bot := Time.get_ticks_usec()
 		_autotest_tick()
+		_perf_add("bot_tick", t_bot)
 	var combat := not dead and not picking
 	sound.set_loop("charge_loop", combat and charging, run_time)
 	sound.set_loop("low_heart_loop", combat and p_hp == 1, run_time)
@@ -485,26 +550,46 @@ func _simulate(delta: float) -> void:
 		speed_log_next += 10.0
 	gun_shoot_t += delta
 	hurt_flash = maxf(0.0, hurt_flash - delta)
+	var t_update_body := Time.get_ticks_usec()
 	_update_body(delta)
+	_perf_add("update_body", t_update_body)
+	var t_update_gun := Time.get_ticks_usec()
 	_update_gun(delta)
+	_perf_add("update_gun", t_update_gun)
+	var t_update_p1_attacks := Time.get_ticks_usec()
 	_update_p1_attacks(delta)
+	_perf_add("update_p1_attacks", t_update_p1_attacks)
 	if regen > 0.0:
 		regen_clock += delta * regen
 		if regen_clock >= REGEN_INTERVAL:
 			regen_clock -= REGEN_INTERVAL
 			p_hp = mini(p_max_hp, p_hp + 1)
+	var t_spawn := Time.get_ticks_usec()
 	_spawn(delta)
+	_perf_add("spawn", t_spawn)
+	var t_update_enemies := Time.get_ticks_usec()
 	_update_enemies(delta)
+	_perf_add("update_enemies", t_update_enemies)
+	var t_update_bullets := Time.get_ticks_usec()
 	_update_bullets(delta)
+	_perf_add("update_bullets", t_update_bullets)
+	var t_update_dynamite := Time.get_ticks_usec()
 	_update_dynamite(delta)
+	_perf_add("update_dynamite", t_update_dynamite)
+	var t_collect_dead := Time.get_ticks_usec()
 	_collect_dead()
+	_perf_add("collect_dead", t_collect_dead)
+	var t_snd := Time.get_ticks_usec()
 	if down_sound_distance < INF:
 		sound.play_cue("enemy_down", run_time, down_sound_distance)
 	elif hit_sound_distance < INF:
 		sound.play_cue("enemy_hit", run_time, hit_sound_distance)
 	down_sound_distance = INF
 	hit_sound_distance = INF
+	_perf_add("hit_sound", t_snd)
+	var t_update_gems := Time.get_ticks_usec()
 	_update_gems(delta)
+	_perf_add("update_gems", t_update_gems)
 	if autotest and run_time >= density_log_next:
 		var special := 0
 		var visible_count := 0
@@ -520,8 +605,10 @@ func _simulate(delta: float) -> void:
 	if autotest and run_time >= 125.0 and not level_benchmark_logged:
 		level_benchmark_logged = true
 		_log("BENCHMARK t=125 level=%d kills=%d" % [level, kills])
+	var t_fx := Time.get_ticks_usec()
 	for f in fx:
 		f["age"] += delta
+	_perf_add("fx_age", t_fx)
 	fx = fx.filter(func(x): return x["age"] < _fx_len(x))
 	if autotest and p_hp <= 0.0 and run_time < BOT_FORCED_DEATH_SEC:
 		# the bot must reach every evidence shot; log the would-be death and keep it alive
@@ -950,7 +1037,9 @@ func _reset_focus(reason: String) -> void:
 ## Autotest-only console log for evidence (focus / reload / shot timing).
 func _log(msg: String) -> void:
 	if autotest:
+		var t0 := Time.get_ticks_usec()
 		print(msg)
+		_perf_add("print", t0)
 
 
 func _shoot(mult: float, fr: float) -> void:
@@ -1146,11 +1235,31 @@ func _update_enemies(delta: float) -> void:
 
 func _update_bullets(delta: float) -> void:
 	var hit_r2 := (ENEMY_R + 4.0) * (ENEMY_R + 4.0)
+	var grid := {}
+	if not bullets.is_empty():
+		for i in enemies.size():
+			var key := _cell(enemies[i]["pos"])
+			if grid.has(key):
+				grid[key].append(i)
+			else:
+				grid[key] = [i]
 	for b in bullets:
 		b["pos"] += b["vel"] * delta
 		b["life"] -= delta
 		var bpos: Vector2 = b["pos"]
-		for e in enemies:
+		# hit radius (16) < CELL (40): only the 3x3 cells around the bullet can hold a hit
+		var cand: Array = []
+		var bc := _cell(bpos)
+		for ox in range(-1, 2):
+			for oy in range(-1, 2):
+				var k := bc + Vector2i(ox, oy)
+				if grid.has(k):
+					cand.append_array(grid[k])
+		if cand.is_empty():
+			continue
+		cand.sort()
+		for ci in cand:
+			var e: Dictionary = enemies[ci]
 			if e["hp"] <= 0.0 or b["hit"].has(e["id"]):
 				continue
 			if bpos.distance_squared_to(e["pos"]) < hit_r2:
@@ -1340,13 +1449,11 @@ func _nearest_enemy() -> int:
 # ---------------- drawing: world ----------------
 
 func _draw() -> void:
+	var t_draw := Time.get_ticks_usec()
 	_draw_terrain()
-	for g in gems:
-		var gp: Vector2 = g["pos"]
-		var gem := PackedVector2Array([gp + Vector2(0, -8), gp + Vector2(6, 0), gp + Vector2(0, 8), gp + Vector2(-6, 0)])
-		draw_colored_polygon(gem, C_GEM)
-		gem.append(gem[0])
-		draw_polyline(gem, C_GEM_LINE, 1.5)
+	_perf_add("terrain", t_draw)
+	t_draw = Time.get_ticks_usec()
+	_draw_gems()
 	for f in fx:
 		if f.has("tag"):  # enemy death frames lie under the living
 			var fallen: Dictionary = sheets[f["sheet"]]
@@ -1398,6 +1505,49 @@ func _draw() -> void:
 		var bv: Vector2 = b["vel"]
 		var fr2: float = b["focus"]
 		draw_line(bp - bv.normalized() * (8.0 + fr2 * 8.0), bp, C_BULLET.lerp(C_FOCUS, fr2), 3.0 + fr2 * 3.0)
+	_perf_add("world_draw", t_draw)
+
+
+## Gems as one triangle array (fill + outline per gem, in the original order), skipping off-screen
+## gems. Outline triangles reproduce draw_polyline's strip, so pixels match.
+func _draw_gems() -> void:
+	var view := Rect2(_to_world(Vector2.ZERO), VIEW).grow(48.0)
+	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
+	var idx := PackedInt32Array()
+	for g in gems:
+		var gp: Vector2 = g["pos"]
+		if not view.has_point(gp):
+			continue
+		var base := pts.size()
+		pts.append_array([gp + Vector2(0, -8), gp + Vector2(6, 0), gp + Vector2(0, 8), gp + Vector2(-6, 0)])
+		for c in 4:
+			cols.append(C_GEM)
+		idx.append_array([base, base + 1, base + 2, base, base + 2, base + 3])
+		var ring := PackedVector2Array([pts[base], pts[base + 1], pts[base + 2], pts[base + 3], pts[base]])
+		_strip_polyline(ring, 1.5, C_GEM_LINE, pts, cols, idx)
+	if not idx.is_empty():
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), idx, pts, cols)
+
+
+## Appends the triangle strip draw_polyline(line, col, width) emits for a closed line (first point
+## == last, width > 1, no antialias): mitred joins, the seam joined like any corner. Pixel-checked
+## against draw_polyline (0 differing pixels, T-20261201-43).
+func _strip_polyline(line: PackedVector2Array, width: float, col: Color, pts: PackedVector2Array, cols: PackedColorArray, idx: PackedInt32Array) -> void:
+	var pc := line.size()
+	var base := pts.size()
+	for i in pc:
+		var tin := (line[i] - line[i - 1]).normalized().orthogonal() if i > 0 else (line[pc - 1] - line[pc - 2]).normalized().orthogonal()
+		var tout := (line[i + 1] - line[i]).normalized().orthogonal() if i < pc - 1 else (line[1] - line[0]).normalized().orthogonal()
+		var avg := (tin + tout).normalized()
+		var tangent := avg * width * 0.5 / maxf(0.1, avg.dot(tout))
+		pts.append(line[i] + tangent)
+		pts.append(line[i] - tangent)
+		cols.append(col)
+		cols.append(col)
+	for i in pc - 1:
+		var a := base + i * 2
+		idx.append_array([a, a + 1, a + 2, a + 1, a + 3, a + 2])
 
 
 func _draw_enemy_warning(e: Dictionary, age: float) -> void:
@@ -1440,6 +1590,9 @@ func _draw_terrain() -> void:
 	var hi := p_pos + half
 	var dusk := clampf(run_time / DUSK_FULL_SEC, 0.0, 1.0)
 	var tint := Color.WHITE.lerp(C_SAND_LATE / C_SAND, dusk)
+	var tile_rects: Array = []
+	for i in GROUND.size():
+		tile_rects.append([])
 	for y in range(floori(lo.y / TILE), floori(hi.y / TILE) + 1):
 		for x in range(floori(lo.x / TILE), floori(hi.x / TILE) + 1):
 			var h := hash(Vector2i(x, y))
@@ -1449,7 +1602,12 @@ func _draw_terrain() -> void:
 				index = 4
 			elif roll < TRACK_PERCENT + CRACK_PERCENT:
 				index = 3
-			draw_texture_rect(terrain[GROUND[index]], Rect2(x * TILE, y * TILE, TILE, TILE), false, tint)
+			tile_rects[index].append(Rect2(x * TILE, y * TILE, TILE, TILE))
+	# tiles never overlap, so drawing them grouped by texture is pixel-identical and lets them batch
+	for index in GROUND.size():
+		var tex: Texture2D = terrain[GROUND[index]]
+		for r in tile_rects[index]:
+			draw_texture_rect(tex, r, false, tint)
 	var props: Array[Dictionary] = []
 	for y in range(floori(lo.y / PROP_CELL.y), floori(hi.y / PROP_CELL.y) + 1):
 		for x in range(floori(lo.x / PROP_CELL.x), floori(hi.x / PROP_CELL.x) + 1):
@@ -1644,6 +1802,12 @@ func _ink(pos: Vector2, label: String, size: int, align := HORIZONTAL_ALIGNMENT_
 
 
 func _draw_ui() -> void:
+	var t_ui := Time.get_ticks_usec()
+	_draw_ui_inner()
+	_perf_add("ui_draw", t_ui)
+
+
+func _draw_ui_inner() -> void:
 	if screen != "game":
 		_draw_menu()
 		return
