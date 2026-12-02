@@ -1,0 +1,200 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Vulkan 1.4.312 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 2060
+
+SHOT t=0.52 ammo=8 focus=0.00s mult=1.00
+SHOT t=0.86 ammo=7 focus=0.00s mult=1.00
+SHOT t=1.19 ammo=6 focus=0.00s mult=1.00
+SHOT t=1.52 ammo=5 focus=0.00s mult=1.00
+SHOT t=1.86 ammo=4 focus=0.00s mult=1.00
+SHOT t=2.19 ammo=3 focus=0.00s mult=1.00
+SHOT t=2.53 ammo=2 focus=0.00s mult=1.00
+SHOT t=2.86 ammo=1 focus=0.00s mult=1.00
+RELOAD start t=2.86 len=1.20
+RELOAD done t=4.07 len=1.20
+FOCUS start t=4.09
+SHOT t=4.09 ammo=8 focus=0.02s mult=1.01
+SHOT t=4.42 ammo=7 focus=0.35s mult=1.12
+SHOT t=4.76 ammo=6 focus=0.68s mult=1.23
+SHOT t=5.09 ammo=5 focus=1.02s mult=1.34
+SHOT t=5.42 ammo=4 focus=1.35s mult=1.45
+FOCUS full t=5.59 held=1.51s mult=1.50
+SHOT t=5.76 ammo=3 focus=1.69s mult=1.50
+SHOT t=6.10 ammo=2 focus=2.03s mult=1.50
+SHOT t=6.43 ammo=1 focus=2.36s mult=1.50
+FOCUS reset reason=reload t=6.43 held=2.36s mult_before=1.50 -> 1.00
+RELOAD start t=6.43 len=1.20
+RELOAD done t=7.63 len=1.20
+SHOT t=7.65 ammo=8 focus=0.00s mult=1.00
+SHOT t=7.98 ammo=7 focus=0.00s mult=1.00
+SHOT t=8.31 ammo=6 focus=0.00s mult=1.00
+SHOT t=8.64 ammo=5 focus=0.00s mult=1.00
+SHOT t=8.97 ammo=4 focus=0.00s mult=1.00
+SHOT t=9.30 ammo=3 focus=0.00s mult=1.00
+SHOT t=9.64 ammo=2 focus=0.00s mult=1.00
+SHOT t=9.97 ammo=1 focus=0.00s mult=1.00
+RELOAD start t=9.97 len=1.20
+RELOAD done t=11.17 len=1.20
+FOCUS start t=11.19
+SHOT t=11.19 ammo=8 focus=0.02s mult=1.01
+SHOT t=11.52 ammo=7 focus=0.35s mult=1.12
+SHOT t=11.85 ammo=6 focus=0.68s mult=1.23
+SHOT t=12.19 ammo=5 focus=1.02s mult=1.34
+SHOT t=12.52 ammo=4 focus=1.35s mult=1.45
+FOCUS full t=12.67 held=1.50s mult=1.50
+SHOT t=12.86 ammo=3 focus=1.68s mult=1.50
+SHOT t=13.19 ammo=2 focus=2.02s mult=1.50
+SHOT t=13.52 ammo=1 focus=2.35s mult=1.50
+FOCUS reset reason=reload t=13.52 held=2.35s mult_before=1.50 -> 1.00
+RELOAD start t=13.52 len=1.20
+RELOAD done t=14.74 len=1.20
+SHOT t=14.75 ammo=8 focus=0.00s mult=1.00
+SHOT t=15.09 ammo=7 focus=0.00s mult=1.00
+SHOT t=15.42 ammo=6 focus=0.00s mult=1.00
+SHOT t=15.75 ammo=5 focus=0.00s mult=1.00
+SHOT t=16.09 ammo=4 focus=0.00s mult=1.00
+SHOT t=16.42 ammo=3 focus=0.00s mult=1.00
+SHOT t=16.75 ammo=2 focus=0.00s mult=1.00
+SHOT t=17.09 ammo=1 focus=0.00s mult=1.00
+RELOAD start t=17.09 len=1.20
+RELOAD done t=18.29 len=1.20
+FOCUS start t=18.30
+SHOT t=18.30 ammo=8 focus=0.02s mult=1.01
+SHOT t=18.64 ammo=7 focus=0.35s mult=1.12
+SHOT t=18.96 ammo=6 focus=0.67s mult=1.22
+SHOT t=19.29 ammo=5 focus=1.01s mult=1.34
+SHOT t=19.63 ammo=4 focus=1.34s mult=1.45
+FOCUS full t=19.79 held=1.51s mult=1.50
+SHOT t=19.96 ammo=3 focus=1.67s mult=1.50
+SHOT t=20.29 ammo=2 focus=2.01s mult=1.50
+SHOT t=20.63 ammo=1 focus=2.34s mult=1.50
+FOCUS reset reason=reload t=20.63 held=2.34s mult_before=1.50 -> 1.00
+RELOAD start t=20.63 len=1.20
+RELOAD done t=21.83 len=1.20
+SHOT t=21.84 ammo=8 focus=0.00s mult=1.00
+SHOT t=22.18 ammo=7 focus=0.00s mult=1.00
+SHOT t=22.51 ammo=6 focus=0.00s mult=1.00
+SHOT t=22.84 ammo=5 focus=0.00s mult=1.00
+SHOT t=23.18 ammo=4 focus=0.00s mult=1.00
+SHOT t=23.51 ammo=3 focus=0.00s mult=1.00
+SHOT t=23.84 ammo=2 focus=0.00s mult=1.00
+SHOT t=24.18 ammo=1 focus=0.00s mult=1.00
+RELOAD start t=24.18 len=1.20
+RELOAD done t=25.38 len=1.20
+FOCUS start t=25.39
+SHOT t=25.39 ammo=8 focus=0.02s mult=1.01
+SHOT t=25.73 ammo=7 focus=0.35s mult=1.12
+SHOT t=26.06 ammo=6 focus=0.68s mult=1.23
+SHOT t=26.39 ammo=5 focus=1.02s mult=1.34
+SHOT t=26.73 ammo=4 focus=1.35s mult=1.45
+FOCUS full t=26.89 held=1.52s mult=1.50
+SHOT t=27.06 ammo=3 focus=1.68s mult=1.50
+SHOT t=27.39 ammo=2 focus=2.02s mult=1.50
+SHOT t=27.73 ammo=1 focus=2.35s mult=1.50
+FOCUS reset reason=reload t=27.73 held=2.35s mult_before=1.50 -> 1.00
+RELOAD start t=27.73 len=1.20
+RELOAD done t=28.93 len=1.20
+SHOT t=28.94 ammo=8 focus=0.00s mult=1.00
+SHOT t=29.28 ammo=7 focus=0.00s mult=1.00
+SHOT t=29.61 ammo=6 focus=0.00s mult=1.00
+SHOT t=29.94 ammo=5 focus=0.00s mult=1.00
+SHOT t=30.28 ammo=4 focus=0.00s mult=1.00
+SHOT t=30.61 ammo=3 focus=0.00s mult=1.00
+SHOT t=30.94 ammo=2 focus=0.00s mult=1.00
+SHOT t=31.28 ammo=1 focus=0.00s mult=1.00
+RELOAD start t=31.28 len=1.20
+RELOAD done t=32.48 len=1.20
+FOCUS start t=32.49
+SHOT t=32.49 ammo=8 focus=0.02s mult=1.01
+SHOT t=32.83 ammo=7 focus=0.35s mult=1.12
+SHOT t=33.16 ammo=6 focus=0.68s mult=1.23
+SHOT t=33.49 ammo=5 focus=1.02s mult=1.34
+SHOT t=33.83 ammo=4 focus=1.35s mult=1.45
+FOCUS full t=33.99 held=1.52s mult=1.50
+SHOT t=34.16 ammo=3 focus=1.68s mult=1.50
+SHOT t=34.49 ammo=2 focus=2.02s mult=1.50
+SHOT t=34.83 ammo=1 focus=2.35s mult=1.50
+FOCUS reset reason=reload t=34.83 held=2.35s mult_before=1.50 -> 1.00
+RELOAD start t=34.83 len=1.20
+RELOAD done t=36.03 len=1.20
+SHOT t=36.04 ammo=8 focus=0.00s mult=1.00
+SHOT t=36.38 ammo=7 focus=0.00s mult=1.00
+SHOT t=36.71 ammo=6 focus=0.00s mult=1.00
+SHOT t=37.04 ammo=5 focus=0.00s mult=1.00
+SHOT t=37.38 ammo=4 focus=0.00s mult=1.00
+SHOT t=37.71 ammo=3 focus=0.00s mult=1.00
+SHOT t=38.04 ammo=2 focus=0.00s mult=1.00
+SHOT t=38.38 ammo=1 focus=0.00s mult=1.00
+RELOAD start t=38.38 len=1.20
+RELOAD done t=39.58 len=1.20
+FOCUS start t=39.59
+SHOT t=39.59 ammo=8 focus=0.02s mult=1.01
+SHOT t=39.93 ammo=7 focus=0.35s mult=1.12
+SHOT t=40.26 ammo=6 focus=0.68s mult=1.23
+SHOT t=40.59 ammo=5 focus=1.02s mult=1.34
+SHOT t=40.93 ammo=4 focus=1.35s mult=1.45
+FOCUS full t=41.09 held=1.52s mult=1.50
+SHOT t=41.26 ammo=3 focus=1.68s mult=1.50
+SHOT t=41.59 ammo=2 focus=2.02s mult=1.50
+SHOT t=41.93 ammo=1 focus=2.35s mult=1.50
+FOCUS reset reason=reload t=41.93 held=2.35s mult_before=1.50 -> 1.00
+RELOAD start t=41.93 len=1.20
+RELOAD done t=43.13 len=1.20
+SHOT t=43.14 ammo=8 focus=0.00s mult=1.00
+SHOT t=43.48 ammo=7 focus=0.00s mult=1.00
+SHOT t=43.81 ammo=6 focus=0.00s mult=1.00
+SHOT t=44.14 ammo=5 focus=0.00s mult=1.00
+SHOT t=44.48 ammo=4 focus=0.00s mult=1.00
+SHOT t=44.81 ammo=3 focus=0.00s mult=1.00
+SHOT t=45.13 ammo=2 focus=0.00s mult=1.00
+SHOT t=45.47 ammo=1 focus=0.00s mult=1.00
+RELOAD start t=45.47 len=1.20
+RELOAD done t=46.67 len=1.20
+FOCUS start t=46.69
+SHOT t=46.69 ammo=8 focus=0.02s mult=1.01
+SHOT t=47.02 ammo=7 focus=0.35s mult=1.12
+SHOT t=47.35 ammo=6 focus=0.68s mult=1.23
+SHOT t=47.69 ammo=5 focus=1.02s mult=1.34
+SHOT t=48.02 ammo=4 focus=1.35s mult=1.45
+FOCUS full t=48.19 held=1.52s mult=1.50
+SHOT t=48.35 ammo=3 focus=1.68s mult=1.50
+SHOT t=48.69 ammo=2 focus=2.02s mult=1.50
+FOCUS reset reason=release t=49.00 held=2.32s mult_before=1.50 -> 1.00
+SHOT t=49.02 ammo=1 focus=0.00s mult=1.00
+RELOAD start t=49.02 len=0.96
+RELOAD done t=49.99 len=0.96
+SHOT t=50.00 ammo=8 focus=0.00s mult=1.00
+SHOT t=50.34 ammo=7 focus=0.00s mult=1.00
+SHOT t=50.67 ammo=6 focus=0.00s mult=1.00
+SHOT t=51.00 ammo=5 focus=0.00s mult=1.00
+SHOT t=51.34 ammo=4 focus=0.00s mult=1.00
+SHOT t=51.67 ammo=3 focus=0.00s mult=1.00
+SHOT t=52.00 ammo=2 focus=0.00s mult=1.00
+SHOT t=52.34 ammo=1 focus=0.00s mult=1.00
+RELOAD start t=52.34 len=0.96
+RELOAD done t=53.30 len=0.96
+FOCUS start t=53.32
+SHOT t=53.32 ammo=8 focus=0.02s mult=1.01
+SHOT t=53.65 ammo=7 focus=0.35s mult=1.12
+SHOT t=53.99 ammo=6 focus=0.68s mult=1.23
+SHOT t=54.32 ammo=5 focus=1.02s mult=1.34
+SHOT t=54.65 ammo=4 focus=1.35s mult=1.45
+FOCUS full t=54.82 held=1.52s mult=1.50
+SHOT t=54.98 ammo=3 focus=1.68s mult=1.50
+SHOT t=55.32 ammo=2 focus=2.02s mult=1.50
+SHOT t=55.65 ammo=1 focus=2.35s mult=1.50
+FOCUS reset reason=reload t=55.65 held=2.35s mult_before=1.50 -> 1.00
+RELOAD start t=55.65 len=0.96
+RELOAD done t=56.62 len=0.96
+SHOT t=56.63 ammo=8 focus=0.00s mult=1.00
+SHOT t=56.97 ammo=7 focus=0.00s mult=1.00
+SHOT t=57.30 ammo=6 focus=0.00s mult=1.00
+SHOT t=57.63 ammo=5 focus=0.00s mult=1.00
+SHOT t=57.97 ammo=4 focus=0.00s mult=1.00
+SHOT t=58.30 ammo=3 focus=0.00s mult=1.00
+SHOT t=58.63 ammo=2 focus=0.00s mult=1.00
+SHOT t=58.97 ammo=1 focus=0.00s mult=1.00
+RELOAD start t=58.97 len=0.96
+RELOAD done t=59.93 len=0.96
+FOCUS start t=59.95
+SHOT t=59.95 ammo=8 focus=0.02s mult=1.01
+RUN mode=1p time=60.0 level=6 kills=150
