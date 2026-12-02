@@ -1,0 +1,357 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Vulkan 1.4.312 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 2060
+
+ENEMY speed table: t=0 new=45.0 old=62.0 | t=30 new=52.8 old=68.0 | t=60 new=60.6 old=74.0 | t=65 new=61.9 old=75.0 | t=120 new=76.2 old=86.0 | t=180 new=91.8 old=98.0 | t=240 new=107.4 old=110.0 | t=269 new=114.9 old=115.0 | t=300 new=115.0 old=115.0
+ENEMY speed t=0.0 spawn_speed=45.0 (old 62.0)
+SHOT t=0.54 kind=normal ammo=8 mult=1.00
+SHOT t=0.88 kind=normal ammo=7 mult=1.00
+SHOT t=1.21 kind=normal ammo=6 mult=1.00
+SHOT t=1.54 kind=normal ammo=5 mult=1.00
+SHOT t=1.88 kind=normal ammo=4 mult=1.00
+SHOT t=2.21 kind=normal ammo=3 mult=1.00
+SHOT t=2.54 kind=normal ammo=2 mult=1.00
+SHOT t=2.88 kind=normal ammo=1 mult=1.00
+RELOAD start t=2.88 len=1.20
+RELOAD done t=4.09 len=1.20
+CHARGE start t=4.11 (RMB held through reload)
+CHARGE release t=5.15 held=1.05s mult=1.35
+SHOT t=5.15 kind=charge ammo=8 mult=1.35
+CHARGE start t=5.28
+CHARGE release t=5.78 held=0.50s mult=1.17
+SHOT t=5.78 kind=charge ammo=7 mult=1.17
+CHARGE start t=5.93
+CHARGE release t=7.03 held=1.10s mult=1.37
+SHOT t=7.03 kind=charge ammo=6 mult=1.37
+SHOT t=7.36 kind=normal ammo=5 mult=1.00
+SHOT t=7.70 kind=normal ammo=4 mult=1.00
+SHOT t=8.06 kind=normal ammo=3 mult=1.00
+SHOT t=8.39 kind=normal ammo=2 mult=1.00
+SHOT t=8.72 kind=normal ammo=1 mult=1.00
+RELOAD start t=8.72 len=1.20
+RELOAD done t=9.94 len=1.20
+SHOT t=9.95 kind=normal ammo=8 mult=1.00
+ENEMY speed t=10.0 spawn_speed=47.6 (old 64.0)
+SHOT t=10.29 kind=normal ammo=7 mult=1.00
+CHARGE start t=10.52
+CHARGE full t=12.02 held=1.52s mult=1.50
+CHARGE release t=12.13 held=1.61s mult=1.50
+SHOT t=12.13 kind=charge ammo=6 mult=1.50
+CHARGE start t=12.28
+CHARGE release t=12.77 held=0.49s mult=1.16
+SHOT t=12.77 kind=charge ammo=5 mult=1.16
+CHARGE start t=12.92
+CLICKTEST card click t=12.94 ammo=4 fire_cd=0.15 (LMB stays held 20 frames)
+CHARGE cancel reason=release-in-menu t=12.94 held=0.03s mult_before=1.01 -> no shot
+CLICKTEST frame=1 lmb=true fire_block=true ammo=4 fire_cd=0.14
+CLICKTEST frame=2 lmb=true fire_block=true ammo=4 fire_cd=0.12
+CLICKTEST frame=3 lmb=true fire_block=true ammo=4 fire_cd=0.10
+CLICKTEST frame=4 lmb=true fire_block=true ammo=4 fire_cd=0.09
+CLICKTEST frame=5 lmb=true fire_block=true ammo=4 fire_cd=0.07
+CLICKTEST frame=6 lmb=true fire_block=true ammo=4 fire_cd=0.05
+CLICKTEST frame=7 lmb=true fire_block=true ammo=4 fire_cd=0.04
+CLICKTEST frame=8 lmb=true fire_block=true ammo=4 fire_cd=0.02
+CLICKTEST frame=9 lmb=true fire_block=true ammo=4 fire_cd=0.00
+CLICKTEST frame=10 lmb=true fire_block=true ammo=4 fire_cd=-0.01
+CLICKTEST frame=11 lmb=true fire_block=true ammo=4 fire_cd=-0.03
+CLICKTEST frame=12 lmb=true fire_block=true ammo=4 fire_cd=-0.05
+CLICKTEST frame=13 lmb=true fire_block=true ammo=4 fire_cd=-0.06
+CLICKTEST frame=14 lmb=true fire_block=true ammo=4 fire_cd=-0.08
+CLICKTEST frame=15 lmb=true fire_block=true ammo=4 fire_cd=-0.10
+CLICKTEST frame=16 lmb=true fire_block=true ammo=4 fire_cd=-0.11
+CLICKTEST frame=17 lmb=true fire_block=true ammo=4 fire_cd=-0.13
+CLICKTEST frame=18 lmb=true fire_block=true ammo=4 fire_cd=-0.15
+CLICKTEST frame=19 lmb=true fire_block=true ammo=4 fire_cd=-0.16
+CLICKTEST frame=20 lmb=true fire_block=true ammo=4 fire_cd=-0.18
+CLICKTEST end t=13.27
+CHARGE start t=13.30
+CHARGE release t=14.02 held=0.72s mult=1.24
+SHOT t=14.02 kind=charge ammo=4 mult=1.24
+SHOT t=14.35 kind=normal ammo=3 mult=1.00
+SHOT t=14.69 kind=normal ammo=2 mult=1.00
+SHOT t=15.02 kind=normal ammo=1 mult=1.00
+RELOAD start t=15.02 len=1.20
+RELOAD done t=16.22 len=1.20
+SHOT t=16.24 kind=normal ammo=8 mult=1.00
+SHOT t=16.57 kind=normal ammo=7 mult=1.00
+SHOT t=16.90 kind=normal ammo=6 mult=1.00
+SHOT t=17.24 kind=normal ammo=5 mult=1.00
+CHARGE start t=17.52
+CHARGE full t=19.02 held=1.52s mult=1.50
+CHARGE release t=19.12 held=1.60s mult=1.50
+SHOT t=19.12 kind=charge ammo=4 mult=1.50
+CHARGE start t=19.27
+CHARGE release t=19.77 held=0.50s mult=1.17
+SHOT t=19.77 kind=charge ammo=3 mult=1.17
+CHARGE start t=19.92
+ENEMY speed t=20.0 spawn_speed=50.2 (old 66.0)
+CHARGE release t=21.02 held=1.10s mult=1.37
+SHOT t=21.02 kind=charge ammo=2 mult=1.37
+SHOT t=21.35 kind=normal ammo=1 mult=1.00
+RELOAD start t=21.35 len=1.20
+RELOAD done t=22.55 len=1.20
+SHOT t=22.57 kind=normal ammo=8 mult=1.00
+SHOT t=22.90 kind=normal ammo=7 mult=1.00
+SHOT t=23.24 kind=normal ammo=6 mult=1.00
+SHOT t=23.57 kind=normal ammo=5 mult=1.00
+SHOT t=23.90 kind=normal ammo=4 mult=1.00
+SHOT t=24.24 kind=normal ammo=3 mult=1.00
+CHARGE start t=24.52
+CHARGE full t=26.02 held=1.52s mult=1.50
+CHARGE release t=26.12 held=1.60s mult=1.50
+SHOT t=26.12 kind=charge ammo=2 mult=1.50
+CHARGE start t=26.27
+CLICKTEST card click t=26.39 ammo=1 fire_cd=0.05 (LMB stays held 20 frames)
+CHARGE cancel reason=release-in-menu t=26.39 held=0.13s mult_before=1.04 -> no shot
+CLICKTEST frame=1 lmb=true fire_block=true ammo=1 fire_cd=0.04
+CLICKTEST frame=2 lmb=true fire_block=true ammo=1 fire_cd=0.02
+CLICKTEST frame=3 lmb=true fire_block=true ammo=1 fire_cd=0.00
+CLICKTEST frame=4 lmb=true fire_block=true ammo=1 fire_cd=-0.01
+CLICKTEST frame=5 lmb=true fire_block=true ammo=1 fire_cd=-0.03
+CLICKTEST frame=6 lmb=true fire_block=true ammo=1 fire_cd=-0.05
+CLICKTEST frame=7 lmb=true fire_block=true ammo=1 fire_cd=-0.06
+CLICKTEST frame=8 lmb=true fire_block=true ammo=1 fire_cd=-0.08
+CLICKTEST frame=9 lmb=true fire_block=true ammo=1 fire_cd=-0.10
+CLICKTEST frame=10 lmb=true fire_block=true ammo=1 fire_cd=-0.11
+CLICKTEST frame=11 lmb=true fire_block=true ammo=1 fire_cd=-0.13
+CLICKTEST frame=12 lmb=true fire_block=true ammo=1 fire_cd=-0.15
+CLICKTEST frame=13 lmb=true fire_block=true ammo=1 fire_cd=-0.16
+CLICKTEST frame=14 lmb=true fire_block=true ammo=1 fire_cd=-0.18
+CLICKTEST frame=15 lmb=true fire_block=true ammo=1 fire_cd=-0.20
+CLICKTEST frame=16 lmb=true fire_block=true ammo=1 fire_cd=-0.21
+CLICKTEST frame=17 lmb=true fire_block=true ammo=1 fire_cd=-0.23
+CLICKTEST frame=18 lmb=true fire_block=true ammo=1 fire_cd=-0.25
+CLICKTEST frame=19 lmb=true fire_block=true ammo=1 fire_cd=-0.26
+CLICKTEST frame=20 lmb=true fire_block=true ammo=1 fire_cd=-0.28
+CLICKTEST end t=26.72
+CHARGE start t=26.75
+CHARGE release t=26.77 held=0.02s mult=1.01
+SHOT t=26.77 kind=charge ammo=1 mult=1.01
+RELOAD start t=26.77 len=1.20
+RELOAD done t=27.97 len=1.20
+CHARGE start t=27.99 (RMB held through reload)
+CHARGE release t=28.02 held=0.03s mult=1.01
+SHOT t=28.02 kind=charge ammo=8 mult=1.01
+SHOT t=28.35 kind=normal ammo=7 mult=1.00
+SHOT t=28.69 kind=normal ammo=6 mult=1.00
+SHOT t=29.02 kind=normal ammo=5 mult=1.00
+SHOT t=29.35 kind=normal ammo=4 mult=1.00
+SHOT t=29.69 kind=normal ammo=3 mult=1.00
+ENEMY speed t=30.0 spawn_speed=52.8 (old 68.0)
+SHOT t=30.02 kind=normal ammo=2 mult=1.00
+SHOT t=30.35 kind=normal ammo=1 mult=1.00
+RELOAD start t=30.35 len=1.20
+RELOAD done t=31.55 len=1.20
+CHARGE start t=31.57 (RMB held through reload)
+CHARGE full t=33.07 held=1.52s mult=1.50
+CHARGE release t=33.12 held=1.55s mult=1.50
+SHOT t=33.12 kind=charge ammo=8 mult=1.50
+CHARGE start t=33.27
+CHARGE release t=33.77 held=0.50s mult=1.17
+SHOT t=33.77 kind=charge ammo=7 mult=1.17
+CHARGE start t=33.92
+CHARGE release t=35.02 held=1.10s mult=1.37
+SHOT t=35.02 kind=charge ammo=6 mult=1.37
+SHOT t=35.35 kind=normal ammo=5 mult=1.00
+SHOT t=35.69 kind=normal ammo=4 mult=1.00
+SHOT t=36.02 kind=normal ammo=3 mult=1.00
+SHOT t=36.35 kind=normal ammo=2 mult=1.00
+SHOT t=36.69 kind=normal ammo=1 mult=1.00
+RELOAD start t=36.69 len=1.20
+CLICKTEST card click t=37.42 ammo=0 fire_cd=-0.41 (LMB stays held 20 frames)
+CLICKTEST frame=1 lmb=true fire_block=true ammo=0 fire_cd=-0.43
+CLICKTEST frame=1 lmb=true fire_block=true ammo=0 fire_cd=-0.45
+CLICKTEST frame=1 lmb=true fire_block=true ammo=0 fire_cd=-0.46
+CLICKTEST frame=1 lmb=true fire_block=true ammo=0 fire_cd=-0.48
+CLICKTEST frame=1 lmb=true fire_block=true ammo=0 fire_cd=-0.50
+CLICKTEST frame=1 lmb=true fire_block=true ammo=0 fire_cd=-0.51
+CLICKTEST frame=1 lmb=true fire_block=true ammo=0 fire_cd=-0.53
+CLICKTEST frame=1 lmb=true fire_block=true ammo=0 fire_cd=-0.55
+CLICKTEST frame=1 lmb=true fire_block=true ammo=0 fire_cd=-0.56
+CLICKTEST frame=1 lmb=true fire_block=true ammo=0 fire_cd=-0.58
+CLICKTEST frame=1 lmb=true fire_block=true ammo=0 fire_cd=-0.60
+CLICKTEST frame=1 lmb=true fire_block=true ammo=0 fire_cd=-0.61
+CLICKTEST frame=1 lmb=true fire_block=true ammo=0 fire_cd=-0.63
+CLICKTEST frame=1 lmb=true fire_block=true ammo=0 fire_cd=-0.65
+CLICKTEST frame=1 lmb=true fire_block=true ammo=0 fire_cd=-0.66
+CLICKTEST frame=1 lmb=true fire_block=true ammo=0 fire_cd=-0.68
+CLICKTEST frame=1 lmb=true fire_block=true ammo=0 fire_cd=-0.70
+CLICKTEST frame=1 lmb=true fire_block=true ammo=0 fire_cd=-0.71
+CLICKTEST frame=1 lmb=true fire_block=true ammo=0 fire_cd=-0.73
+CLICKTEST frame=1 lmb=true fire_block=true ammo=0 fire_cd=-0.75
+CLICKTEST frame=1 lmb=true fire_block=true ammo=0 fire_cd=-0.76
+CLICKTEST frame=1 lmb=true fire_block=true ammo=0 fire_cd=-0.78
+CLICKTEST frame=1 lmb=true fire_block=true ammo=0 fire_cd=-0.80
+CLICKTEST frame=1 lmb=true fire_block=true ammo=0 fire_cd=-0.81
+CLICKTEST frame=1 lmb=true fire_block=true ammo=0 fire_cd=-0.83
+CLICKTEST frame=1 lmb=true fire_block=true ammo=0 fire_cd=-0.85
+CLICKTEST frame=1 lmb=true fire_block=true ammo=0 fire_cd=-0.86
+CLICKTEST frame=1 lmb=true fire_block=true ammo=0 fire_cd=-0.88
+RELOAD done t=37.89 len=1.20
+CLICKTEST frame=1 lmb=true fire_block=true ammo=8 fire_cd=-0.90
+CLICKTEST frame=2 lmb=true fire_block=true ammo=8 fire_cd=-0.91
+CLICKTEST frame=3 lmb=true fire_block=true ammo=8 fire_cd=-0.93
+CLICKTEST frame=4 lmb=true fire_block=true ammo=8 fire_cd=-0.95
+CLICKTEST frame=5 lmb=true fire_block=true ammo=8 fire_cd=-0.96
+CLICKTEST frame=6 lmb=true fire_block=true ammo=8 fire_cd=-0.98
+CLICKTEST frame=7 lmb=true fire_block=true ammo=8 fire_cd=-1.00
+CLICKTEST frame=8 lmb=true fire_block=true ammo=8 fire_cd=-1.01
+CLICKTEST frame=9 lmb=true fire_block=true ammo=8 fire_cd=-1.03
+CLICKTEST frame=10 lmb=true fire_block=true ammo=8 fire_cd=-1.05
+CLICKTEST frame=11 lmb=true fire_block=true ammo=8 fire_cd=-1.06
+CLICKTEST frame=12 lmb=true fire_block=true ammo=8 fire_cd=-1.08
+CLICKTEST frame=13 lmb=true fire_block=true ammo=8 fire_cd=-1.10
+CLICKTEST frame=14 lmb=true fire_block=true ammo=8 fire_cd=-1.11
+CLICKTEST frame=15 lmb=true fire_block=true ammo=8 fire_cd=-1.13
+CLICKTEST frame=16 lmb=true fire_block=true ammo=8 fire_cd=-1.15
+CLICKTEST frame=17 lmb=true fire_block=true ammo=8 fire_cd=-1.16
+CLICKTEST frame=18 lmb=true fire_block=true ammo=8 fire_cd=-1.18
+CLICKTEST frame=19 lmb=true fire_block=true ammo=8 fire_cd=-1.20
+CLICKTEST frame=20 lmb=true fire_block=true ammo=8 fire_cd=-1.21
+CLICKTEST end t=38.22
+SHOT t=38.25 kind=normal ammo=8 mult=1.00
+CHARGE start t=38.52
+ENEMY speed t=40.0 spawn_speed=55.4 (old 70.0)
+CHARGE full t=40.02 held=1.52s mult=1.50
+CHARGE release t=40.12 held=1.60s mult=1.50
+SHOT t=40.12 kind=charge ammo=7 mult=1.50
+CHARGE start t=40.27
+CHARGE release t=40.77 held=0.50s mult=1.17
+SHOT t=40.77 kind=charge ammo=6 mult=1.17
+CHARGE start t=40.92
+CHARGE release t=42.02 held=1.10s mult=1.37
+SHOT t=42.02 kind=charge ammo=5 mult=1.37
+SHOT t=42.35 kind=normal ammo=4 mult=1.00
+SHOT t=42.69 kind=normal ammo=3 mult=1.00
+SHOT t=43.02 kind=normal ammo=2 mult=1.00
+SHOT t=43.35 kind=normal ammo=1 mult=1.00
+RELOAD start t=43.35 len=1.20
+RELOAD done t=44.55 len=1.20
+SHOT t=44.57 kind=normal ammo=8 mult=1.00
+SHOT t=44.90 kind=normal ammo=7 mult=1.00
+SHOT t=45.24 kind=normal ammo=6 mult=1.00
+CHARGE start t=45.52
+CHARGE full t=47.02 held=1.52s mult=1.50
+CHARGE release t=47.12 held=1.60s mult=1.50
+SHOT t=47.12 kind=charge ammo=5 mult=1.50
+CHARGE start t=47.27
+CLICKTEST card click t=47.57 ammo=4 fire_cd=-0.13 (LMB stays held 20 frames)
+CHARGE cancel reason=release-in-menu t=47.57 held=0.32s mult_before=1.11 -> no shot
+CLICKTEST frame=1 lmb=true fire_block=true ammo=4 fire_cd=-0.15
+CLICKTEST frame=2 lmb=true fire_block=true ammo=4 fire_cd=-0.16
+CLICKTEST frame=3 lmb=true fire_block=true ammo=4 fire_cd=-0.18
+CLICKTEST frame=4 lmb=true fire_block=true ammo=4 fire_cd=-0.20
+CLICKTEST frame=5 lmb=true fire_block=true ammo=4 fire_cd=-0.21
+CLICKTEST frame=6 lmb=true fire_block=true ammo=4 fire_cd=-0.23
+CLICKTEST frame=7 lmb=true fire_block=true ammo=4 fire_cd=-0.25
+CLICKTEST frame=8 lmb=true fire_block=true ammo=4 fire_cd=-0.26
+CLICKTEST frame=9 lmb=true fire_block=true ammo=4 fire_cd=-0.28
+CLICKTEST frame=10 lmb=true fire_block=true ammo=4 fire_cd=-0.30
+CLICKTEST frame=11 lmb=true fire_block=true ammo=4 fire_cd=-0.31
+CLICKTEST frame=12 lmb=true fire_block=true ammo=4 fire_cd=-0.33
+CLICKTEST frame=13 lmb=true fire_block=true ammo=4 fire_cd=-0.35
+CLICKTEST frame=14 lmb=true fire_block=true ammo=4 fire_cd=-0.36
+CLICKTEST frame=15 lmb=true fire_block=true ammo=4 fire_cd=-0.38
+CLICKTEST frame=16 lmb=true fire_block=true ammo=4 fire_cd=-0.40
+CLICKTEST frame=17 lmb=true fire_block=true ammo=4 fire_cd=-0.41
+CLICKTEST frame=18 lmb=true fire_block=true ammo=4 fire_cd=-0.43
+CLICKTEST frame=19 lmb=true fire_block=true ammo=4 fire_cd=-0.45
+CLICKTEST frame=20 lmb=true fire_block=true ammo=4 fire_cd=-0.46
+CLICKTEST end t=47.90
+CHARGE start t=47.94
+CHARGE release t=49.02 held=1.08s mult=1.36
+SHOT t=49.02 kind=charge ammo=4 mult=1.36
+SHOT t=49.35 kind=normal ammo=3 mult=1.00
+SHOT t=49.69 kind=normal ammo=2 mult=1.00
+ENEMY speed t=50.0 spawn_speed=58.0 (old 72.0)
+SHOT t=50.02 kind=normal ammo=1 mult=1.00
+RELOAD start t=50.02 len=1.20
+RELOAD done t=51.22 len=1.20
+SHOT t=51.24 kind=normal ammo=8 mult=1.00
+SHOT t=51.57 kind=normal ammo=7 mult=1.00
+SHOT t=51.90 kind=normal ammo=6 mult=1.00
+SHOT t=52.24 kind=normal ammo=5 mult=1.00
+CHARGE start t=52.52
+CHARGE full t=54.02 held=1.52s mult=1.50
+CHARGE release t=54.12 held=1.60s mult=1.50
+SHOT t=54.12 kind=charge ammo=4 mult=1.50
+CHARGE start t=54.27
+CHARGE release t=54.77 held=0.50s mult=1.17
+SHOT t=54.77 kind=charge ammo=3 mult=1.17
+CHARGE start t=54.92
+CHARGE release t=56.02 held=1.10s mult=1.37
+SHOT t=56.02 kind=charge ammo=2 mult=1.37
+SHOT t=56.35 kind=normal ammo=1 mult=1.00
+RELOAD start t=56.35 len=1.20
+RELOAD done t=57.55 len=1.20
+SHOT t=57.57 kind=normal ammo=8 mult=1.00
+SHOT t=57.90 kind=normal ammo=7 mult=1.00
+SHOT t=58.24 kind=normal ammo=6 mult=1.00
+CLICKTEST card click t=58.27 ammo=5 fire_cd=0.29 (LMB stays held 20 frames)
+CLICKTEST frame=1 lmb=true fire_block=true ammo=5 fire_cd=0.27
+CLICKTEST frame=2 lmb=true fire_block=true ammo=5 fire_cd=0.25
+CLICKTEST frame=3 lmb=true fire_block=true ammo=5 fire_cd=0.24
+CLICKTEST frame=4 lmb=true fire_block=true ammo=5 fire_cd=0.22
+CLICKTEST frame=5 lmb=true fire_block=true ammo=5 fire_cd=0.20
+CLICKTEST frame=6 lmb=true fire_block=true ammo=5 fire_cd=0.19
+CLICKTEST frame=7 lmb=true fire_block=true ammo=5 fire_cd=0.17
+CLICKTEST frame=8 lmb=true fire_block=true ammo=5 fire_cd=0.15
+CLICKTEST frame=9 lmb=true fire_block=true ammo=5 fire_cd=0.14
+CLICKTEST frame=10 lmb=true fire_block=true ammo=5 fire_cd=0.12
+CLICKTEST frame=11 lmb=true fire_block=true ammo=5 fire_cd=0.10
+CLICKTEST frame=12 lmb=true fire_block=true ammo=5 fire_cd=0.09
+CLICKTEST frame=13 lmb=true fire_block=true ammo=5 fire_cd=0.07
+CLICKTEST frame=14 lmb=true fire_block=true ammo=5 fire_cd=0.05
+CLICKTEST frame=15 lmb=true fire_block=true ammo=5 fire_cd=0.04
+CLICKTEST frame=16 lmb=true fire_block=true ammo=5 fire_cd=0.02
+CLICKTEST frame=17 lmb=true fire_block=true ammo=5 fire_cd=0.00
+CLICKTEST frame=18 lmb=true fire_block=true ammo=5 fire_cd=-0.01
+CLICKTEST frame=19 lmb=true fire_block=true ammo=5 fire_cd=-0.03
+CLICKTEST frame=20 lmb=true fire_block=true ammo=5 fire_cd=-0.05
+CLICKTEST end t=58.60
+SHOT t=58.64 kind=normal ammo=5 mult=1.00
+SHOT t=58.97 kind=normal ammo=4 mult=1.00
+SHOT t=59.30 kind=normal ammo=3 mult=1.00
+CHARGE start t=59.52
+ENEMY speed t=60.0 spawn_speed=60.6 (old 74.0)
+CHARGE full t=61.02 held=1.52s mult=1.50
+CHARGE release t=61.12 held=1.60s mult=1.50
+SHOT t=61.12 kind=charge ammo=2 mult=1.50
+CHARGE start t=61.27
+CHARGE release t=61.77 held=0.50s mult=1.17
+SHOT t=61.77 kind=charge ammo=1 mult=1.17
+RELOAD start t=61.77 len=1.20
+RELOAD done t=62.97 len=1.20
+CHARGE start t=62.99 (RMB held through reload)
+CHARGE release t=63.02 held=0.03s mult=1.01
+SHOT t=63.02 kind=charge ammo=8 mult=1.01
+SHOT t=63.35 kind=normal ammo=7 mult=1.00
+SHOT t=63.69 kind=normal ammo=6 mult=1.00
+SHOT t=64.02 kind=normal ammo=5 mult=1.00
+SHOT t=64.35 kind=normal ammo=4 mult=1.00
+SHOT t=64.69 kind=normal ammo=3 mult=1.00
+SHOT t=65.02 kind=normal ammo=2 mult=1.00
+SHOT t=65.35 kind=normal ammo=1 mult=1.00
+RELOAD start t=65.35 len=1.20
+RELOAD done t=66.55 len=1.20
+CHARGE start t=66.57 (RMB held through reload)
+CHARGE full t=68.07 held=1.52s mult=1.50
+CHARGE release t=68.12 held=1.55s mult=1.50
+SHOT t=68.12 kind=charge ammo=8 mult=1.50
+CHARGE start t=68.27
+CHARGE release t=68.77 held=0.50s mult=1.17
+SHOT t=68.77 kind=charge ammo=7 mult=1.17
+CHARGE start t=68.92
+ENEMY speed t=70.0 spawn_speed=63.2 (old 76.0)
+CHARGE release t=70.02 held=1.10s mult=1.37
+SHOT t=70.02 kind=charge ammo=6 mult=1.37
+SHOT t=70.35 kind=normal ammo=5 mult=1.00
+SHOT t=70.69 kind=normal ammo=4 mult=1.00
+SHOT t=71.02 kind=normal ammo=3 mult=1.00
+SHOT t=71.35 kind=normal ammo=2 mult=1.00
+SHOT t=71.69 kind=normal ammo=1 mult=1.00
+RELOAD start t=71.69 len=1.20
+RELOAD done t=72.89 len=1.20
+SHOT t=72.90 kind=normal ammo=8 mult=1.00
+SHOT t=73.24 kind=normal ammo=7 mult=1.00
+CHARGE start t=73.52
+RUN mode=1p time=75.0 level=6 kills=115
