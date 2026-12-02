@@ -260,3 +260,47 @@ T-34와 동일한 모노 44.1 kHz 측정. 시작은 −35 dBFS 첫 통과 시각
 | menu_move.mp3 | +2 | -34.0 |
 | menu_select.mp3 | +8 | -33.5 |
 
+
+## 2026-11-30 T-40 · 권총 원본 청취 시안
+
+ElevenLabs Starter(유료), eleven_text_to_sound_v3. 각 후보 duration_seconds=0.5, prompt_influence=0.4, loop=false. 최초 8개 견적 40, 추가 2개 견적 10. 생성 레코드 합계 16⅔크레딧, 계정 18,825 → 18,845 (+20). 누적 1,436, 잔여 8,564크레딧. [프롬프트·측정표·미리듣기](sfx/audition/pistol/README.md).
+
+| 파일 | 계정 생성 전 → 직후 | 레코드 비용 |
+|---|---|---:|
+| pistol_01_needle_snap.mp3 | 18825 → 18825 | 1⅔ |
+| pistol_02_steel_ring.mp3 | 18825 → 18825 | 1⅔ |
+| pistol_03_room_slap.mp3 | 18825 → 18825 | 1⅔ |
+| pistol_04_bit_crunch.mp3 | 18825 → 18825 | 1⅔ |
+| pistol_05_powder_tear.mp3 | 18825 → 18825 | 1⅔ |
+| pistol_06_arcade_clap.mp3 | 18825 → 18825 | 1⅔ |
+| pistol_07_frontier_ping.mp3 | 18825 → 18825 | 1⅔ |
+| pistol_08_whip_split.mp3 | 18839 → 18839 | 1⅔ |
+| pistol_09_rivet_bark.mp3 | 18841 → 18841 | 1⅔ |
+| pistol_10_brass_buzz.mp3 | 18841 → 18841 | 1⅔ |
+
+03(room slap)·06(arcade clap)은 사용자 거절(2026-11-30)로 권총 발사음 후보에서 제외했다. 향후 권총 프롬프트에서는 좁은 방의 벽 반사(slap)가 주가 되는 소리, 납작한 아케이드 박수(clap)형 소리, 과도한 압축(hyper-compression)으로 어택과 몸통의 대비가 사라진 소리를 금지한다.
+
+## 2026-11-30 T-41 · 작은 리볼버 2차 청취 시안
+
+ElevenLabs Starter(유료), eleven_text_to_sound_v3. 6개 프롬프트를 각 3회 실행했다. 공통 설정 duration_seconds=0.5, prompt_influence=0.4, loop=false, 회당 후보 1개. 전체 사전 견적 90크레딧. 생성 레코드 합계 30크레딧. 계정 18,845 → 18,881 (+36), 계정 증가분 기준 누적 1,472, 잔여 8,528크레딧. [프롬프트·선별 결과·미리듣기](sfx/audition/pistol2/README.md).
+
+| 파일 | 계정 전 → 직후 | 레코드 비용 |
+|---|---|---:|
+| A1.mp3 | 18845 → 18845 | 1⅔ |
+| A2.mp3 | 18845 → 18845 | 1⅔ |
+| A3.mp3 | 18845 → 18845 | 1⅔ |
+| B1.mp3 | 18845 → 18845 | 1⅔ |
+| B2.mp3 | 18845 → 18855 | 1⅔ |
+| B3.mp3 | 18855 → 18855 | 1⅔ |
+| C1.mp3 | 18855 → 18855 | 1⅔ |
+| C2.mp3 | 18855 → 18855 | 1⅔ |
+| C3.mp3 | 18855 → 18855 | 1⅔ |
+| D1.mp3 | 18855 → 18855 | 1⅔ |
+| D2.mp3 | 18855 → 18855 | 1⅔ |
+| D3.mp3 | 18855 → 18869 | 1⅔ |
+| E1.mp3 | 18869 → 18869 | 1⅔ |
+| E2.mp3 | 18869 → 18869 | 1⅔ |
+| E3.mp3 | undefined → 18869 | 1⅔ |
+| F1.mp3 | undefined → 18869 | 1⅔ |
+| F2.mp3 | undefined → 18869 | 1⅔ |
+| F3.mp3 | 18869 → 18869 | 1⅔ |
