@@ -53,6 +53,8 @@ Godot 4.7 에디터로 이 폴더(`prototypes/double-action-concept/`)를 프로
 "<Godot>" --path . --windowed --resolution 1280x720 -- --autotest [--two] [--skip-menu] --shot-dir=<폴더>
 
 성능 계측(T-20261201-43): `--perf` 를 더하면 10초마다 `PERF` 줄(평균·최대 frame ms, FPS, 적·탄·이펙트·보석 수, 재생 중 오디오, draw calls, 구간별 ms)과 25 ms 넘는 프레임 `PERF_SPIKE` 를 찍는다. `--no-vsync` 는 여유 측정용으로 vsync를 끈다.
+
+옵션·일시정지(T-20261202-44): 메인 화면 "옵션" 또는 게임 중 Esc(패드 Start) → 일시정지(계속하기 / 옵션 / 메인 화면). 슬라이더 전체 80 / 음악 70 / 효과음 80 기본, 0 = 음소거, `user://settings.cfg` 에 저장(봇은 `user://settings_autotest.cfg`). 봇 검사: `--options-test` (메뉴에서 옵션 열고 값 변경·저장, t=20 일시정지→옵션→재개, 시간 정지 로그).
 ```
 
 봇이 적을 피하며 경험치를 줍고 가장 가까운 적을 쏜다. 7초 중 3.5초는 정조준하고, 5초 뒤 대시한다.

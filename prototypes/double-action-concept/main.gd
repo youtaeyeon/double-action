@@ -317,6 +317,33 @@ var hit_sound_distance := INF
 var down_sound_distance := INF
 var auto_pick_timer := 0.0
 var shots_taken := {}
+
+# --- options / pause (T-20261202-44) ---
+const SETTINGS_PATH := "user://settings.cfg"
+const SETTINGS_PATH_BOT := "user://settings_autotest.cfg"  # the bot never touches the player's file
+const VOLUME_BUSES := ["Master", "Music", "SFX"]
+const VOLUME_DEFAULTS := {"Master": 80, "Music": 70, "SFX": 80}
+const VOLUME_LABELS := {"Master": "전체", "Music": "음악", "SFX": "효과음"}
+const VOLUME_STEP := 5
+const SFX_PREVIEW_MS := 120
+const PAUSE_ITEMS := ["계속하기", "옵션", "메인 화면"]
+var volumes := VOLUME_DEFAULTS.duplicate()
+var options_open := false
+var opt_sel := 0
+var opt_drag := -1
+var sfx_preview_at := -10000
+var paused := false
+var pause_sel := 0
+var options_test := false
+var opt_bot_step := 0
+var opt_bot_done := false
+var pause_bot_step := -1
+var pause_bot_t := 0.0
+var pause_run_time := 0.0
+var pause_enemy := Vector2.ZERO
+const OVERLAY_CLICK_LOCK := 0.25  # s: a firing click held while pressing Esc must not pick a pause item
+const BOT_DEVICE := 77            # device id on bot-injected events; autotest overlays ignore real input
+var overlay_age := 0.0
 var bot_near_death_logged := false
 
 # --perf: 10 s frame-time log (T-20261201-43)
@@ -390,6 +417,8 @@ func _ready() -> void:
 		elif a.begins_with("--character=") and CHARACTERS.has(a.substr(12)):
 			selected_character = a.substr(12)
 			character_sel = CHARACTERS.keys().find(selected_character)
+		elif a == "--options-test":
+			options_test = true
 		elif a == "--perf":
 			perf = true
 		elif a == "--no-vsync":
@@ -401,6 +430,7 @@ func _ready() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	add_child(sound)
 	sound.setup(ProjectSettings.globalize_path("res://").path_join(ASSET_DIR).path_join("audio"), autotest)
+	_load_settings()
 	_load_sheets()
 	_load_terrain()
 	_load_panels()
@@ -502,9 +532,20 @@ func _process(delta: float) -> void:
 	delta = minf(delta, 0.05)
 	body_layer.visible = screen == "game"
 	colt.visible = body_layer.visible and not dead
+	if paused and screen == "game":
+		if Input.mouse_mode != Input.MOUSE_MODE_VISIBLE:
+			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		sound.set_loop("charge_loop", false, run_time)
+		sound.set_loop("low_heart_loop", false, run_time)
+		overlay_age += delta
+		if autotest:
+			_autotest_pause(delta)
+		ui.queue_redraw()
+		return
 	if screen != "game":
 		if Input.mouse_mode != Input.MOUSE_MODE_VISIBLE:
 			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		overlay_age += delta
 		menu_timer += delta
 		if autotest:
 			_autotest_menu()
@@ -720,6 +761,20 @@ func _read_gun_input(delta: float) -> Dictionary:
 
 
 func _input(event: InputEvent) -> void:
+	if (options_open or paused) and _ignored_overlay_event(event):
+		return
+	if options_open:
+		_options_input(event)
+		return
+	if screen == "game" and paused:
+		_pause_input(event)
+		return
+	if screen == "game" and not picking and not dead:
+		var esc: bool = event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == KEY_ESCAPE
+		var start: bool = event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_START
+		if esc or start:
+			_set_paused(true)
+			return
 	if screen != "game":
 		_menu_input(event)
 		return
@@ -778,12 +833,14 @@ func _go_menu() -> void:
 func _menu_count() -> int:
 	if screen == "character":
 		return CHARACTERS.size()
-	return MODE_NAMES.size() if screen == "menu" else WEAPONS.size()
+	return MODE_NAMES.size() + 1 if screen == "menu" else WEAPONS.size()  # menu: modes + 옵션
 
 
 func _menu_rect(i: int) -> Rect2:
 	if screen == "character":
 		return Rect2(400, 248 + i * 94, 480, 84)
+	if screen == "menu":
+		return Rect2(400, 252 + i * 110, 480, 96)
 	return Rect2(400.0, 280.0 + i * 120.0, 480.0, 100.0)
 
 
@@ -832,6 +889,10 @@ func _menu_input(event: InputEvent) -> void:
 
 func _menu_confirm(i: int) -> void:
 	sound.play_cue("menu_select", run_time)
+	if screen == "menu" and i >= MODE_NAMES.size():
+		menu_sel = i
+		_open_options()
+		return
 	if screen == "menu":
 		menu_sel = i
 		two_player = i == 1
@@ -1804,6 +1865,10 @@ func _ink(pos: Vector2, label: String, size: int, align := HORIZONTAL_ALIGNMENT_
 func _draw_ui() -> void:
 	var t_ui := Time.get_ticks_usec()
 	_draw_ui_inner()
+	if paused and screen == "game":
+		_draw_pause()
+	if options_open:
+		_draw_options()
 	_perf_add("ui_draw", t_ui)
 
 
@@ -1830,7 +1895,7 @@ func _draw_ui_inner() -> void:
 	var mode := "2인 — P1 이동 WASD·대시 Space · P2 좌클릭 사격 · 우클릭 유지=충전, 떼면 발사" if two_player else "1인 — WASD 이동·Space 대시 · 좌클릭 사격 · 우클릭 유지=충전, 떼면 발사"
 	_text(Vector2(20, 704), mode, 16)
 	_draw_ammo()
-	if not picking and not dead:
+	if not picking and not dead and not paused:
 		_draw_crosshair()
 	if picking:
 		_draw_pick()
@@ -1896,7 +1961,10 @@ func _draw_menu() -> void:
 		if on:
 			ui.draw_rect(r.grow(-5.0), C_GOLD, false, 3.0)
 		_ink(r.position + Vector2(0, 40), str(i + 1), 20, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 16.0)
-		if screen == "menu":
+		if screen == "menu" and i >= MODE_NAMES.size():
+			_ink(r.position + Vector2(20, 44), "옵션", 30)
+			_ink(r.position + Vector2(20, 80), "소리 크기 (전체 · 음악 · 효과음)", 17)
+		elif screen == "menu":
 			_ink(r.position + Vector2(20, 44), MODE_NAMES[i], 30)
 			_ink(r.position + Vector2(20, 80), MODE_DESCS[i], 17)
 		elif screen == "character":
@@ -2056,6 +2124,7 @@ func _bot_button(btn: MouseButton, down: bool, pos: Vector2) -> void:
 		return
 	bot_btn[btn] = down
 	var ev := InputEventMouseButton.new()
+	ev.device = BOT_DEVICE
 	ev.button_index = btn
 	ev.pressed = down
 	ev.position = pos
@@ -2066,6 +2135,7 @@ func _bot_button(btn: MouseButton, down: bool, pos: Vector2) -> void:
 func _bot_key(k: int) -> void:
 	for down in [true, false]:
 		var ev := InputEventKey.new()
+		ev.device = BOT_DEVICE
 		ev.keycode = k as Key
 		ev.physical_keycode = k as Key
 		ev.pressed = down
@@ -2074,6 +2144,8 @@ func _bot_key(k: int) -> void:
 
 ## Autotest: menu → weapon select via injected keys / clicks, with screenshots.
 func _autotest_menu() -> void:
+	if _autotest_options_menu():
+		return
 	if screen == "menu":
 		if menu_step == 0 and menu_timer > 0.3:
 			menu_step = 1
@@ -2173,6 +2245,13 @@ func _autotest_pick(delta: float) -> void:
 func _autotest_tick() -> void:
 	if screen != "game":
 		return
+	if options_test and pause_bot_step < 0 and run_time >= 20.0 and not picking and not dead:
+		pause_bot_step = 0
+		pause_bot_t = 0.0
+		pause_run_time = run_time
+		pause_enemy = enemies[0]["pos"] if not enemies.is_empty() else Vector2.ZERO
+		_log("PAUSE bot presses Esc t=%.3f" % run_time)
+		_bot_key(KEY_ESCAPE)
 	if run_time >= 8.0 and not picking and not dead and invuln <= 0.0 and moving:
 		if not shots_taken.has("animal-split") and last_move.normalized().dot(aim_dir) < 0.25 and _dir8(aim_dir) in ["e", "w", "se", "sw"]:
 			_snap("animal-split")
@@ -2250,3 +2329,350 @@ func _snap(label: String, quit_after := false) -> void:
 		while Time.get_ticks_msec() < deadline:
 			await get_tree().process_frame
 		get_tree().quit()
+
+
+# ---------------- options / pause (T-20261202-44) ----------------
+
+func _settings_path() -> String:
+	return SETTINGS_PATH_BOT if autotest else SETTINGS_PATH
+
+
+func _load_settings() -> void:
+	var cfg := ConfigFile.new()
+	var err := cfg.load(_settings_path())
+	for bus in VOLUME_BUSES:
+		volumes[bus] = clampi(int(cfg.get_value("audio", bus.to_lower(), VOLUME_DEFAULTS[bus])), 0, 100)
+		_apply_volume(bus)
+	_log("OPTIONS loaded path=%s found=%s %s" % [_settings_path(), err == OK, _volume_summary()])
+
+
+func _save_settings() -> void:
+	var cfg := ConfigFile.new()
+	for bus in VOLUME_BUSES:
+		cfg.set_value("audio", bus.to_lower(), volumes[bus])
+	var err := cfg.save(_settings_path())
+	_log("OPTIONS saved ok=%s %s" % [err == OK, _volume_summary()])
+
+
+func _volume_summary() -> String:
+	var parts: Array = []
+	for bus in VOLUME_BUSES:
+		var idx := AudioServer.get_bus_index(bus)
+		parts.append("%s=%d(%.1fdB%s)" % [bus.to_lower(), volumes[bus], AudioServer.get_bus_volume_db(idx), ",mute" if AudioServer.is_bus_mute(idx) else ""])
+	return " ".join(parts)
+
+
+## Bus gain from a 0-100 slider: linear_to_db so equal slider steps sound even; 0 mutes.
+func _apply_volume(bus: String) -> void:
+	var idx := AudioServer.get_bus_index(bus)
+	if idx < 0:
+		return
+	var v: float = volumes[bus] / 100.0
+	AudioServer.set_bus_mute(idx, v <= 0.0)
+	AudioServer.set_bus_volume_db(idx, linear_to_db(maxf(v, 0.0001)))
+
+
+func _set_volume(bus: String, value: int) -> void:
+	value = clampi(value, 0, 100)
+	if value == volumes[bus]:
+		return
+	volumes[bus] = value
+	_apply_volume(bus)
+	if bus == "SFX" and Time.get_ticks_msec() - sfx_preview_at >= SFX_PREVIEW_MS:
+		sfx_preview_at = Time.get_ticks_msec()
+		sound.play_cue("card_select", run_time)
+
+
+## Overlay guard: in autotest only bot-injected key/mouse events count (a person using the PC
+## must not steer the bot), and mouse buttons wait OVERLAY_CLICK_LOCK after an overlay opens.
+func _ignored_overlay_event(event: InputEvent) -> bool:
+	var keyish := event is InputEventKey or event is InputEventMouse
+	if autotest and keyish and event.device != BOT_DEVICE:
+		return true
+	return event is InputEventMouseButton and overlay_age < OVERLAY_CLICK_LOCK
+
+
+func _open_options() -> void:
+	overlay_age = 0.0
+	options_open = true
+	opt_sel = 0
+	opt_drag = -1
+	_log("OPTIONS open from=%s" % ("pause" if paused else screen))
+
+
+func _close_options() -> void:
+	options_open = false
+	opt_drag = -1
+	_save_settings()
+	sound.play_cue("menu_select", run_time)
+
+
+func _opt_row(i: int) -> Rect2:
+	return Rect2(380, 206 + i * 84, 520, 72)
+
+
+func _opt_track(i: int) -> Rect2:
+	var r := _opt_row(i)
+	return Rect2(r.position.x + 140, r.position.y + 30, 280, 14)
+
+
+func _opt_close() -> Rect2:
+	return Rect2(540, 466, 200, 56)
+
+
+func _opt_value_at(i: int, x: float) -> int:
+	var t := _opt_track(i)
+	return roundi(clampf((x - t.position.x) / t.size.x, 0.0, 1.0) * 100.0)
+
+
+func _options_input(event: InputEvent) -> void:
+	var prev := opt_sel
+	var step := 0
+	var close := false
+	if event is InputEventKey and event.pressed:
+		var k: int = event.physical_keycode
+		if k in [KEY_LEFT, KEY_A]:
+			step = -1
+		elif k in [KEY_RIGHT, KEY_D]:
+			step = 1
+		elif not event.echo:
+			if k in [KEY_UP, KEY_W]:
+				opt_sel = posmod(opt_sel - 1, 4)
+			elif k in [KEY_DOWN, KEY_S]:
+				opt_sel = posmod(opt_sel + 1, 4)
+			elif k in [KEY_ESCAPE, KEY_ENTER, KEY_KP_ENTER, KEY_SPACE, KEY_BACKSPACE]:
+				close = true
+	elif event is InputEventJoypadButton and event.pressed:
+		match event.button_index:
+			JOY_BUTTON_DPAD_UP:
+				opt_sel = posmod(opt_sel - 1, 4)
+			JOY_BUTTON_DPAD_DOWN:
+				opt_sel = posmod(opt_sel + 1, 4)
+			JOY_BUTTON_DPAD_LEFT:
+				step = -1
+			JOY_BUTTON_DPAD_RIGHT:
+				step = 1
+			JOY_BUTTON_A, JOY_BUTTON_B, JOY_BUTTON_START:
+				close = true
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			for i in VOLUME_BUSES.size():
+				if _opt_track(i).grow_individual(12, 16, 12, 16).has_point(event.position):
+					opt_sel = i
+					opt_drag = i
+					_set_volume(VOLUME_BUSES[i], _opt_value_at(i, event.position.x))
+			if opt_drag < 0 and _opt_close().has_point(event.position):
+				close = true
+		elif opt_drag >= 0:
+			opt_drag = -1
+			_save_settings()
+	elif event is InputEventMouseMotion:
+		if opt_drag >= 0:
+			_set_volume(VOLUME_BUSES[opt_drag], _opt_value_at(opt_drag, event.position.x))
+		else:
+			for i in 4:
+				if (_opt_close() if i == 3 else _opt_row(i)).has_point(event.position):
+					opt_sel = i
+	if step != 0 and opt_sel < VOLUME_BUSES.size():
+		var bus: String = VOLUME_BUSES[opt_sel]
+		_set_volume(bus, int(volumes[bus]) + step * VOLUME_STEP)
+		_save_settings()
+	if prev != opt_sel:
+		sound.play_cue("menu_move", run_time)
+	if close:
+		_close_options()
+
+
+func _draw_options() -> void:
+	ui.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0, 0, 0, 0.5))
+	_panel(Rect2(340, 120, 600, 460), "wood")
+	_text(Vector2(0, 178), "옵션", 40, C_GOLD, HORIZONTAL_ALIGNMENT_CENTER, VIEW.x)
+	for i in VOLUME_BUSES.size():
+		var bus: String = VOLUME_BUSES[i]
+		var r := _opt_row(i)
+		_panel(r, "paper")
+		if i == opt_sel:
+			ui.draw_rect(r.grow(-5.0), C_GOLD, false, 3.0)
+		_ink(r.position + Vector2(22, 46), VOLUME_LABELS[bus], 24)
+		var t := _opt_track(i)
+		var k: float = volumes[bus] / 100.0
+		ui.draw_rect(t, Color(PAPER_INK, 0.35))
+		ui.draw_rect(Rect2(t.position, Vector2(t.size.x * k, t.size.y)), C_GOLD)
+		ui.draw_rect(t, PAPER_INK, false, 2.0)
+		var knob := Rect2(t.position + Vector2(t.size.x * k - 6, -7), Vector2(12, 28))
+		ui.draw_rect(knob, C_PLAYER)
+		ui.draw_rect(knob, PAPER_INK, false, 2.0)
+		_ink(r.position + Vector2(0, 46), "음소거" if volumes[bus] == 0 else "%d%%" % volumes[bus], 22, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 20.0)
+	var c := _opt_close()
+	_panel(c, "paper")
+	if opt_sel == 3:
+		ui.draw_rect(c.grow(-5.0), C_GOLD, false, 3.0)
+	_ink(c.position + Vector2(0, 37), "닫기", 24, HORIZONTAL_ALIGNMENT_CENTER, c.size.x)
+	_text(Vector2(0, 560), "↑↓ 항목 · ←→ 5%씩 · 마우스 드래그 · Esc/Enter 닫기", 16, Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_CENTER, VIEW.x)
+
+
+func _set_paused(on: bool) -> void:
+	overlay_age = 0.0
+	paused = on
+	pause_sel = 0
+	if on:
+		_reset_focus("pause")
+		rmb_prev = false
+		pending_charge = -1.0
+	else:
+		fire_block = true  # the click that resumed must not fire
+	_log("PAUSE %s t=%.3f" % ["on" if on else "off", run_time])
+
+
+func _pause_rect(i: int) -> Rect2:
+	return Rect2(490, 256 + i * 86, 300, 70)
+
+
+func _pause_confirm(i: int) -> void:
+	sound.play_cue("menu_select", run_time)
+	match i:
+		0:
+			_set_paused(false)
+		1:
+			_open_options()
+		2:
+			_set_paused(false)
+			_go_menu()
+
+
+func _pause_input(event: InputEvent) -> void:
+	var prev := pause_sel
+	if event is InputEventKey and event.pressed and not event.echo:
+		var k: int = event.physical_keycode
+		if k in [KEY_UP, KEY_W]:
+			pause_sel = posmod(pause_sel - 1, PAUSE_ITEMS.size())
+		elif k in [KEY_DOWN, KEY_S]:
+			pause_sel = posmod(pause_sel + 1, PAUSE_ITEMS.size())
+		elif k in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
+			_pause_confirm(pause_sel)
+			return
+		elif k >= KEY_1 and k < KEY_1 + PAUSE_ITEMS.size():
+			_pause_confirm(k - KEY_1)
+			return
+		elif k == KEY_ESCAPE:
+			_set_paused(false)
+			return
+	elif event is InputEventJoypadButton and event.pressed:
+		match event.button_index:
+			JOY_BUTTON_DPAD_UP:
+				pause_sel = posmod(pause_sel - 1, PAUSE_ITEMS.size())
+			JOY_BUTTON_DPAD_DOWN:
+				pause_sel = posmod(pause_sel + 1, PAUSE_ITEMS.size())
+			JOY_BUTTON_A:
+				_pause_confirm(pause_sel)
+				return
+			JOY_BUTTON_B, JOY_BUTTON_START:
+				_set_paused(false)
+				return
+	elif event is InputEventMouseMotion:
+		for i in PAUSE_ITEMS.size():
+			if _pause_rect(i).has_point(event.position):
+				pause_sel = i
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		for i in PAUSE_ITEMS.size():
+			if _pause_rect(i).has_point(event.position):
+				_pause_confirm(i)
+				return
+	if prev != pause_sel:
+		sound.play_cue("menu_move", run_time)
+
+
+func _draw_pause() -> void:
+	ui.draw_rect(Rect2(Vector2.ZERO, VIEW), Color(0, 0, 0, 0.5))
+	_panel(Rect2(450, 156, 380, 400), "wood")
+	_text(Vector2(0, 222), "일시정지", 38, C_GOLD, HORIZONTAL_ALIGNMENT_CENTER, VIEW.x)
+	for i in PAUSE_ITEMS.size():
+		var r := _pause_rect(i)
+		_panel(r, "paper")
+		if i == pause_sel:
+			ui.draw_rect(r.grow(-5.0), C_GOLD, false, 3.0)
+		_ink(r.position + Vector2(0, 45), PAUSE_ITEMS[i], 26, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+	_text(Vector2(0, 540), "Esc 계속하기 · ↑↓ · Enter", 16, Color(1, 1, 1, 0.85), HORIZONTAL_ALIGNMENT_CENTER, VIEW.x)
+
+
+## Autotest (--options-test): main menu → 옵션 → change all three sliders (keys + a click) → Esc.
+## Returns true while it owns the menu.
+func _autotest_options_menu() -> bool:
+	if not options_test or opt_bot_done or screen != "menu":
+		return false
+	var t := menu_timer
+	match opt_bot_step:
+		0:
+			if t > 0.3:
+				opt_bot_step = 1
+				_bot_key(KEY_DOWN)
+				_bot_key(KEY_DOWN)
+		1:
+			if t > 0.7:
+				opt_bot_step = 2
+				_snap("opt-01-main-menu")
+		2:
+			if t > 1.0:
+				opt_bot_step = 3
+				_bot_key(KEY_ENTER)
+		3:
+			if t > 1.4 and options_open:
+				opt_bot_step = 4
+				_log("OPTIONS bot before %s" % _volume_summary())
+				_bot_key(KEY_LEFT)   # master -5
+				_bot_key(KEY_DOWN)
+				_bot_key(KEY_LEFT)   # music -5
+				_bot_key(KEY_DOWN)
+				_bot_key(KEY_RIGHT)  # sfx +5 (preview cue)
+		4:
+			if t > 1.8:
+				opt_bot_step = 5
+				var tr := _opt_track(1)
+				var c := tr.position + Vector2(tr.size.x * 0.4, tr.size.y * 0.5)
+				_bot_button(MOUSE_BUTTON_LEFT, true, c)   # click music track at 40%
+				_bot_button(MOUSE_BUTTON_LEFT, false, c)
+		5:
+			if t > 2.2:
+				opt_bot_step = 6
+				_log("OPTIONS bot after %s" % _volume_summary())
+				_snap("opt-02-options")
+		6:
+			if t > 2.6:
+				opt_bot_step = 7
+				_bot_key(KEY_ESCAPE)
+		7:
+			if t > 3.0 and not options_open:
+				opt_bot_done = true
+				menu_sel = 0
+				menu_timer = 0.0
+				menu_step = 0
+				return false
+	return true
+
+
+## Autotest: in-game pause at t=20 → screenshot → 옵션 → close → check the world froze → resume.
+func _autotest_pause(delta: float) -> void:
+	if pause_bot_step < 0 or pause_bot_step > 3:
+		return
+	pause_bot_t += delta
+	match pause_bot_step:
+		0:
+			if pause_bot_t > 0.4:
+				pause_bot_step = 1
+				_snap("opt-03-pause")
+		1:
+			if pause_bot_t > 0.8:
+				pause_bot_step = 2
+				_bot_key(KEY_DOWN)
+				_bot_key(KEY_ENTER)
+		2:
+			if pause_bot_t > 1.2 and options_open:
+				pause_bot_step = 3
+				_bot_key(KEY_ESCAPE)
+		3:
+			if pause_bot_t > 1.6 and not options_open:
+				pause_bot_step = 4
+				var e_now: Vector2 = enemies[0]["pos"] if not enemies.is_empty() else Vector2.ZERO
+				_log("PAUSE frozen=%s run_time %.3f -> %.3f enemy0 moved=%.3f (real %.2fs paused)" % [is_equal_approx(run_time, pause_run_time) and e_now == pause_enemy, pause_run_time, run_time, e_now.distance_to(pause_enemy), pause_bot_t])
+				_bot_key(KEY_UP)
+				_bot_key(KEY_ENTER)
